@@ -27,7 +27,7 @@
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
-    "https://ngominhphuong.github.io"
+    "https://keyrook-labs.github.io"
   ],
   "peer_policy": {
     "mode": "closed",

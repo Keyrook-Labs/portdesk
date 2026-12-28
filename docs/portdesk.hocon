@@ -36,7 +36,7 @@
     # The name the consent card shows for the partner network, keyed by the exact URL in
     # the front agent's "tools". Written by scripts/build-pages.mjs for the hosted site.
     "link_labels": {
-        "https://ngominhphuong.github.io/portdesk/peer/harborquote": "HarborQuote Freight Desk"
+        "https://keyrook-labs.github.io/portdesk/peer/harborquote": "HarborQuote Freight Desk"
     },
 
     "commondefs": {
@@ -118,7 +118,7 @@ How to work:
                 "website_add_or_update_cargo",
                 "website_preview_clearance_filing",
                 "customs_sealing_officer",
-                "https://ngominhphuong.github.io/portdesk/peer/harborquote"
+                "https://keyrook-labs.github.io/portdesk/peer/harborquote"
             ]
         },
         {

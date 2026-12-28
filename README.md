@@ -1,5 +1,7 @@
 # PortDesk & HarborQuote
 
+> **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Demo:** [PortDesk](https://keyrook-labs.github.io/portdesk/) · [HarborQuote Peer](https://keyrook-labs.github.io/portdesk/peer/)
+
 Two linked Open Agentic Websites for a Vietnamese seafood exporter, plus **oaw-audit**, a
 conformance and privacy-boundary auditor for any Open Agentic Website.
 

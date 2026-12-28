@@ -27,7 +27,7 @@ const DOCS = path.join(ROOT, "docs");
 const LOCAL_PARTNER = "http://localhost:8081/harborquote";
 const BUILDER = path.join(ROOT, "vendor", "agentify-website", "scripts", "build_network.mjs");
 
-const pagesBase = new URL(process.env.PAGES_BASE || "https://ngominhphuong.github.io/portdesk/");
+const pagesBase = new URL(process.env.PAGES_BASE || "https://keyrook-labs.github.io/portdesk/");
 const partner = process.env.HARBORQUOTE_URL || new URL("peer/harborquote", pagesBase.href.endsWith("/") ? pagesBase : `${pagesBase.href}/`).href;
 const partnerUrl = new URL(partner);
 if (partnerUrl.protocol !== "https:") {

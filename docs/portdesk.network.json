@@ -17,7 +17,7 @@
     "version": 1
   },
   "link_labels": {
-    "https://ngominhphuong.github.io/portdesk/peer/harborquote": "HarborQuote Freight Desk"
+    "https://keyrook-labs.github.io/portdesk/peer/harborquote": "HarborQuote Freight Desk"
   },
   "commondefs": {
     "replacement_strings": {
@@ -60,7 +60,7 @@
         "website_add_or_update_cargo",
         "website_preview_clearance_filing",
         "customs_sealing_officer",
-        "https://ngominhphuong.github.io/portdesk/peer/harborquote"
+        "https://keyrook-labs.github.io/portdesk/peer/harborquote"
       ]
     },
     {

@@ -2,11 +2,11 @@
 
 **Project name:** PortDesk & HarborQuote
 **Tagline:** Two linked Open Agentic Websites for export clearance and freight, with consent between sites, a sly_data privacy boundary and oaw-audit to prove it.
-**Repository:** `https://github.com/<HACKATHON_GITHUB_USER>/portdesk` (MIT)
-**Live demo:** `https://<HACKATHON_GITHUB_USER>.github.io/portdesk/` (PortDesk) · `https://<HACKATHON_GITHUB_USER>.github.io/portdesk/peer/` (HarborQuote)
+**Repository:** https://github.com/Keyrook-Labs/portdesk (MIT)
+**Live demo:** https://keyrook-labs.github.io/portdesk/ (PortDesk) · https://keyrook-labs.github.io/portdesk/peer/ (HarborQuote)
 **Video:** YouTube link, under 2 minutes, recorded from `docs_dev/DEMO_SCRIPT.md`
 
-Update `<HACKATHON_GITHUB_USER>` with your dedicated hackathon GitHub handle (and pass `--origin https://<HACKATHON_GITHUB_USER>.github.io/portdesk` to `npm run build:pages`) before publishing `docs/`.
+Built by **Keyrook Labs** for the Open Agentic Web Challenge.
 
 ---
 
@@ -95,7 +95,7 @@ OpenAI, Anthropic, GitHub Pages.
 
 ### #29987 URL to any additional tools or services you built while creating your Project
 
-`https://github.com/<HACKATHON_GITHUB_USER>/portdesk/tree/main/tools/oaw-audit`
+`https://github.com/Keyrook-Labs/portdesk/tree/main/tools/oaw-audit`
 
 ### #29988 Description of any additional tools or services you built while creating your Project
 
