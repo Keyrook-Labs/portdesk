@@ -771,10 +771,29 @@ export class Auditor {
     const spreadOrigins = text.match(/callerOrigins\s*:\s*([\w.]+|\[[^\]]*\])/);
     const spreadAvailability = text.match(/availability\s*:\s*["'](\w[\w-]*)["']/);
     const defs = [];
+    const sliceObject = (body, fromIndex) => {
+      let depth = 0;
+      let quote = "";
+      for (let pos = fromIndex; pos < body.length; pos += 1) {
+        const ch = body[pos];
+        if (quote) {
+          if (ch === "\\") { pos += 1; continue; }
+          if (ch === quote) quote = "";
+          continue;
+        }
+        if (ch === "\"" || ch === "'" || ch === "`") { quote = ch; continue; }
+        if (ch === "{") depth += 1;
+        else if (ch === "}") {
+          if (depth === 0) return body.slice(fromIndex, pos);
+          depth -= 1;
+        }
+      }
+      return body.slice(fromIndex);
+    };
     for (const [, body] of texts) {
       const starts = [...body.matchAll(/\bname\s*:\s*["']([A-Za-z][\w-]*)["']/g)];
       for (let i = 0; i < starts.length; i += 1) {
-        const chunk = body.slice(starts[i].index, i + 1 < starts.length ? starts[i + 1].index : body.length);
+        const chunk = sliceObject(body, starts[i].index);
         const effect = chunk.match(/\beffect\s*:\s*["'](read|write|irreversible)["']/);
         const description = chunk.match(/\bdescription\s*:\s*"((?:[^"\\]|\\.)*)"/);
         if (!effect || !description) {
