@@ -81,7 +81,7 @@
   <text x="508" y="375" class="mono ink2" font-size="11">bridge/action-bridge.html</text>
   <text x="508" y="393" class="sans ink2" font-size="11.5">postMessage, shared reads</text>
   <text x="508" y="409" class="sans ink2" font-size="11.5">only, callerOrigins enforced.</text>
-  <text x="508" y="427" class="sans ink2" font-size="11.5">Lane, mode, class, kg, m³ go in.</text>
+  <text x="508" y="427" class="sans ink2" font-size="11.5">Cargo facts in. No prices, no tax ID.</text>
 
   <!-- Wires PortDesk → consent → bridge → HarborQuote -->
   <path d="M420 265 H490" class="wire" marker-end="url(#arrow)"/>
@@ -105,9 +105,10 @@
   <text x="794" y="272" class="sans ink2" font-size="11.5">partner network URL · read-only freight desk</text>
 
   <text x="780" y="310" class="mono label ink3">SHARED READS · callerOrigins ["*"]</text>
-  <text x="780" y="332" class="mono ink" font-size="11.5">get_carrier_lanes</text>
-  <text x="780" y="350" class="mono ink" font-size="11.5">quote_freight_shipment</text>
-  <text x="780" y="368" class="mono ink" font-size="11.5">check_port_congestion</text>
+  <text x="780" y="329" class="mono ink" font-size="11.5">get_carrier_lanes</text>
+  <text x="780" y="344" class="mono ink" font-size="11.5">quote_freight_shipment</text>
+  <text x="780" y="359" class="mono ink" font-size="11.5">check_port_congestion</text>
+  <text x="780" y="374" class="mono ink" font-size="11.5">quote_voyage · compare_incoterms</text>
 
   <text x="780" y="402" class="mono label ink3">QUOTE TOKEN</text>
   <text x="780" y="422" class="mono ink2" font-size="11">HQ1.VNCLI.NLRTM.FCL.….digest</text>

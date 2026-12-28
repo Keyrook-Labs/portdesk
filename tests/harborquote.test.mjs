@@ -98,13 +98,13 @@ test("PortDesk refuses a quote for another lane or cargo, and marks an attached 
   assert.match(desk.previewClearanceFiling().reason, /freight quote covers/);
 });
 
-test("the bridge shares exactly the page's three reads, with the same schemas, to every origin", async () => {
+test("the bridge shares exactly the page's five reads, with the same schemas, to every origin", async () => {
   const scope = { base: PEER_BASE, network: "harborquote" };
   const page = await registryWith(registerPage, scope);
   const bridge = await registryWith(registerBridge, scope);
   const pageEntries = [...page.entries.values()];
   const bridgeEntries = [...bridge.entries.values()];
-  assert.deepEqual(bridgeEntries.map(e => e.name), ["get_carrier_lanes", "quote_freight_shipment", "check_port_congestion"]);
+  assert.deepEqual(bridgeEntries.map(e => e.name), ["get_carrier_lanes", "quote_freight_shipment", "check_port_congestion", "quote_voyage", "compare_incoterms"]);
   for (const entry of bridgeEntries) {
     const own = pageEntries.find(e => e.name === entry.name);
     assert.equal(entry.effect, "read");
@@ -121,4 +121,42 @@ test("the bridge shares exactly the page's three reads, with the same schemas, t
   const lanes = new QuoteDesk({ clock: fixedClock }).getCarrierLanes({ originPort: "VNCLI" });
   assert.equal(lanes.ocean.length, 5);
   assert.equal(lanes.today, "2026-03-10");
+});
+
+test("quote_voyage: the same quote laid out by date, with the booking's HS codes", () => {
+  const desk = new QuoteDesk({ clock: fixedClock });
+  const voyage = desk.quoteVoyage({ ...REEFER, hsCodes: ["0306.17", "030487"] });
+  assert.equal(voyage.ok, true);
+  assert.equal(voyage.quoteToken, FreightEngine.quote(REEFER, FIXED_NOW).quoteToken);
+  assert.deepEqual([voyage.total, voyage.equipment], ["$6,590.00", "1 × 40′ reefer (40RF)"]);
+  // Friday cutoff, Sunday sailing, 30 days at sea, then Rotterdam's 4 buffer days.
+  assert.deepEqual(voyage.voyage, { cutoffDate: "2026-03-13", departureDate: "2026-03-15", transitDays: 30, arrivalDate: "2026-04-14", bufferDays: 4, availableDate: "2026-04-18" });
+  // 51.9 of 58.9 m³ and 19,890 of 26,500 kg.
+  assert.deepEqual([voyage.load.cubePct, voyage.load.payloadPct, voyage.load.containers], [88, 75, 1]);
+  assert.deepEqual(voyage.manifestHsCodes, ["0306.17", "030487"]);
+  assert.deepEqual(desk.quoteVoyage({ ...REEFER, hsCodes: ["0306"] }), { ok: false, reason: "0306 is not a six-digit HS code.", field: "hsCodes" });
+  assert.equal(desk.quoteVoyage({ ...REEFER, destinationPort: "AMS" }).ok, false, "a refused quote stays refused");
+});
+
+test("compare_incoterms: each side's freight under FOB, CIF and DDP, worked by hand", () => {
+  const desk = new QuoteDesk({ clock: fixedClock });
+  const split = desk.compareIncoterms(REEFER);
+  assert.equal(split.ok, true);
+  assert.equal(split.freightTotalCents, 659000);
+  // Origin $300, main $5,850, destination $440.
+  assert.deepEqual(split.incoterms.map(row => [row.incoterm, row.sellerPays, row.buyerPays]), [
+    ["FOB", "$300.00", "$6,290.00"],
+    ["CIF", "$6,150.00", "$440.00"],
+    ["DDP", "$6,590.00", "$0.00"],
+  ]);
+  assert.deepEqual(split.incoterms[1].buyerCovers, ["Destination charges"]);
+  for (const row of split.incoterms) {
+    assert.equal(row.sellerPaysCents + row.buyerPaysCents, split.freightTotalCents);
+  }
+  // PortDesk puts the same freight legs on the exporter.
+  const filing = new ClearanceDesk({ clock: fixedClock });
+  filing.addOrUpdateCargo({ freightQuoteToken: quoteFor(filing).quoteToken });
+  const paidByExporter = item => CustomsEngine.compute(filing.filing).breakdown.find(row => row.item.startsWith(item)).paidBy === "exporter";
+  assert.deepEqual([paidByExporter("Origin charges"), paidByExporter("Main freight"), paidByExporter("Destination charges")], [true, true, false]);
+  assert.equal(desk.compareIncoterms({ ...REEFER, mode: "LCL" }).ok, false);
 });

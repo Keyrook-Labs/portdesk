@@ -14,7 +14,7 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
     to Felixstowe (UKVFTA, £ GBP, 33 days, split across two reefers) or a thin-margin
     squid order to Los Angeles under DDP (USD). That last lane is a stress test: the
     private margin check turns to an amber **Below floor**, while the privacy card shows
-    that HarborQuote gets six cargo fields and the model only “warn”.
+    that a quote request sends HarborQuote six cargo fields and the model gets only “warn”.
   - **Four-step clearance journey and container load gauge.** Cargo & HS → Freight Quote →
     Compliance Docs → Cryptographic Seal, with payload and cube against one box and a
     split alert when the cargo needs another.
@@ -32,7 +32,7 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
     saves $22,197.25 in EU import duties vs MFN 12% / 18%".
 - **HarborQuote** (`peer/`) is a maritime freight and Incoterms desk. It publishes ocean
   lanes, an air rate card and port congestion, draws each quote as a voyage schedule
-  (cutoff, transit, congestion buffer, availability), and shares three read-only actions
+  (cutoff, transit, congestion buffer, availability), and shares five read-only actions
   with any site through its action bridge.
 - **Publisher attestation.** Both sites sign their agent files with ECDSA P-256. A header
   pill verifies the signature in your browser, and BeaconGrid's prober scores both hosted
@@ -45,6 +45,29 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
+
+## New in v1.6
+
+- **Cross-Origin Wire.** **Run Live 2-Origin Handshake** calls HarborQuote's action bridge
+  from PortDesk's origin with no LLM key: `quote_voyage` (voyage dates, container fill,
+  quote token) and `compare_incoterms` (who pays the freight under FOB, CIF and DDP). The
+  panel shows both origins, each call's round-trip time and status, and the messages sent
+  and returned over `postMessage`.
+- **`sly_data` privacy boundary audit.** Below the messages, a green column lists what
+  crossed the wire (HS codes, container size, route corridor, gross weight, mode, cargo
+  class, volume), read back from the sent messages. An amber column lists what stayed:
+  `marginFloorUsd`, `exporterTaxId`, `commitmentNonce` and wholesale unit costs. The audit
+  searches every message sent on the bridge port for those field names and values and
+  reports the matches.
+- **Seal tamper test.** After you seal a filing, or load a `.portdesk-seal.json`,
+  **Simulate Tamper (+1 USD)** adds $1 to the freight total in a copy and runs the same
+  SHA-256 and ECDSA checks as the verifier. **Seal Intact** becomes **Tampered Payload
+  Rejected**, with both digests and the differing characters marked. **Restore Valid
+  Seal** verifies the original again.
+
+![PortDesk's Cross-Origin Wire: the two origins with a verified-origin status, the quote_voyage and compare_incoterms calls with their round-trip times, the sent and returned JSON, and the sly_data audit with crossed facts in green and locked fields in amber](docs_dev/screenshot-wire.png)
+
+## The two desks
 
 | PortDesk (`http://localhost:8080/`) | HarborQuote (`http://localhost:8081/`) |
 | --- | --- |
@@ -75,7 +98,8 @@ or missing fields.
 3. The call goes through HarborQuote's **action bridge** (`peer/bridge/action-bridge.html`),
    an iframe on HarborQuote's origin that answers `postMessage` requests only for actions
    shared with the caller's origin (`callerOrigins`). HarborQuote shares only reads:
-   `get_carrier_lanes`, `quote_freight_shipment` and `check_port_congestion`.
+   `get_carrier_lanes`, `quote_freight_shipment`, `check_port_congestion`, `quote_voyage`
+   and `compare_incoterms`.
 4. HarborQuote returns a quote with a `quoteToken` (lane, cargo, charges, validity and a
    digest). PortDesk re-checks the token against its own manifest before it accepts it.
 5. To seal, `customs_sealing_officer` previews the filing and calls
@@ -93,6 +117,9 @@ or `Below floor`). The private margin check returns its figures only in `sly_dat
 "Private to you" note and never puts them in a model prompt. The network allows them only
 `to_upstream`, with no `to_downstream` rule, so they never reach HarborQuote. oaw-audit
 check C11 fails a network that leaks `sly_data` downstream.
+
+The Cross-Origin Wire sends HarborQuote two more public facts than a quote request, the
+container type and the HS codes, and audits what it sent.
 
 ## Publisher attestation
 
@@ -115,14 +142,14 @@ addresses it is served from, and an ECDSA P-256 signature over the canonical JSO
 
 | Path | What it is |
 | --- | --- |
-| `site/` | PortDesk: page, actions, customs engine, seal, network (`portdesk.hocon`), bridge |
+| `site/` | PortDesk: page, actions, customs engine, seal and tamper test, Cross-Origin Wire (`wire.js`, `wire-panel.js`), network (`portdesk.hocon`), bridge |
 | `peer/` | HarborQuote: page, freight engine, quote actions, network (`harborquote.hocon`), bridge |
 | `site/runtime/`, `peer/runtime/` | Official browser runtime from the agentify-website skill, unmodified (C04 checks it) |
 | `tools/oaw-audit/` | The auditor and its CLI |
 | `vendor/agentify-website/` | Official skill scripts: `build_network.mjs`, `serve_site.mjs`, templates |
 | `scripts/` | `serve.mjs`, `build-networks.mjs`, `build-pages.mjs`, `sign-attestations.mjs`, `verify-all.mjs` |
 | `site/attestation.js`, `peer/attestation.js` | The pill's in-browser check (identical files) |
-| `tests/` | 77 `node --test` tests |
+| `tests/` | 91 `node --test` tests |
 | `docs/` | GitHub Pages build output (`npm run build:pages`) |
 | `docs_dev/` | Screenshots, architecture diagram, demo script, Devpost text |
 
@@ -210,7 +237,7 @@ this machine. `npm run build:pages` replaces it with the hosted https URL.
 ## Verify
 
 ```sh
-npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 77 tests
+npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 91 tests
 npm test              # tests only, including every attestation's digests and signature
 npm run sign          # re-sign site/ and peer/ after editing an attested file
 npm run build:pages   # rebuild docs/ for GitHub Pages

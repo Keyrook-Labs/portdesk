@@ -92,12 +92,15 @@ How to work:
 - A request may come from another site's assistant, with no chat history. Answer it in one reply.
 - For a quote, use the lane, mode, cargo class, weight and volume given. If one is missing, say which.
 - Always give the quote's quoteToken unchanged, with its total, origin, main and destination charges, transit, buffer days, first sailing and validity.
+- For a voyage schedule use website_quote_voyage; to compare who pays the freight under FOB, CIF and DDP use website_compare_incoterms.
 {cruse_rules}
 """,
             "tools": [
                 "website_get_carrier_lanes",
                 "website_quote_freight_shipment",
-                "website_check_port_congestion"
+                "website_check_port_congestion",
+                "website_quote_voyage",
+                "website_compare_incoterms"
             ]
         }
     ]

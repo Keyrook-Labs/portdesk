@@ -4,7 +4,7 @@ import { App } from "./app.js";
 import { QuoteActions } from "./quote-actions.js";
 
 /**
- * Registers the page's three reads on App.page.
+ * Registers the page's five reads on App.page.
  *
  * :param actions: The runtime registry facade with a register(definition) method.
  */

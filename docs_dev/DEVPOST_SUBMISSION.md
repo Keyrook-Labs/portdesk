@@ -35,7 +35,7 @@ leaking the exporter's data, and only if someone can check that it really works 
   squid to Tokyo (CPTPP, ¥), prawns to Felixstowe (UKVFTA, £, two reefers) and a
   thin-margin stress test to Los Angeles that turns the private margin check amber.
 - **HarborQuote** is a maritime freight desk: ocean lanes, an air rate card and port
-  congestion, each quote drawn as a voyage schedule, with three read-only actions shared
+  congestion, each quote drawn as a voyage schedule, with five read-only actions shared
   with any site through its action bridge.
 - **Publisher attestation.** Both sites sign their agent files (ECDSA P-256 over SHA-256
   digests). A header pill verifies it in the visitor's browser, and BeaconGrid's prober
@@ -45,6 +45,16 @@ leaking the exporter's data, and only if someone can check that it really works 
   re-checks before attaching it.
 - **Privacy.** The exporter's tax ID, wholesale costs and margin floor stay in `sly_data`.
   The visitor sees the private margin check. No model and no partner site does.
+- **Cross-Origin Wire.** One button, no LLM key: PortDesk calls `quote_voyage` and
+  `compare_incoterms` through HarborQuote's bridge and shows both origins, round-trip
+  times, status and the messages sent and returned over `postMessage`. A `sly_data` audit
+  sets what crossed (HS codes, container size, route corridor, gross weight, mode, cargo
+  class, volume) beside what stayed (margin floor, tax ID, commitment nonce, wholesale
+  costs) and searches every message sent on the bridge port for the private names and
+  values.
+- **Seal tamper test.** **Simulate Tamper (+1 USD)** adds $1 to the freight total in a
+  copy of the certificate. The SHA-256 check rejects it and marks the differing digest
+  characters. **Restore Valid Seal** verifies the original again.
 - **oaw-audit.** A 12-check auditor for the Open Agentic Website MVP profile 0.3, as a CLI
   and as a Spec Auditor drawer in PortDesk, with one-click chips that audit live sites on
   `pages.dev` and `github.io`. Both sites pass 12/12.
@@ -71,7 +81,10 @@ Each site's `attestation.json` (`agentify-dom/attestation/v1`) lists the SHA-256
 manifest, network, discovery files, site actions, the bridge and every module the bridge
 runs, signed with a publisher key that never leaves the build machine. `npm run verify`
 runs the official builder check (0 errors, 0 warnings), oaw-audit `--strict` on both sites
-and their Pages builds, and 77 tests, including every attestation's digests and signature.
+and their Pages builds, and 91 tests, including every attestation's digests and signature.
+
+The Cross-Origin Wire uses the runtime's own `ActionBridgeClient` and records what passes
+through its `MessagePort`, so the panel shows the messages the bridge actually got.
 
 ## Challenges
 
@@ -87,6 +100,7 @@ and their Pages builds, and 77 tests, including every attestation's digests and 
 ## Accomplishments
 
 - Two sites that call each other with consent, through a bridge that shares reads only.
+- A privacy claim a judge can check in one click: every message to the partner, on screen.
 - Publisher attestation on both sites, checked in the browser and by BeaconGrid from
   another origin.
 - An irreversible seal guarded by version, amount and a human confirmation.

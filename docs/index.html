@@ -12,6 +12,7 @@
     <script type="module" src="harborquote-client.js"></script>
     <script type="module" src="sandbox-replay.js"></script>
     <script type="module" src="auditor-panel.js"></script>
+    <script type="module" src="wire-panel.js"></script>
     <script type="module" src="attestation.js"></script>
   </head>
   <body>
@@ -39,6 +40,7 @@
       <a href="#freight">Freight</a>
       <a href="#documents">Documents</a>
       <a href="#seal">Seal</a>
+      <a href="#wire">Cross-Origin Wire</a>
       <a href="#assistant">Assistant</a>
       <button type="button" id="open-auditor" class="nav-button">Spec Auditor</button>
     </nav>
@@ -46,6 +48,19 @@
       <p><strong>No API key at hand?</strong> Run the recorded replay: a deterministic sandbox that plays back the assistant's tool calls against this page's real operations and HarborQuote's real action bridge. You still answer the consent card and the seal dialog yourself.</p>
       <button type="button" id="replay-start-top" class="button-outline">Run the recorded replay</button>
     </aside>
+    <section id="wire" class="wire sheet" aria-labelledby="wire-heading">
+      <header class="wire-head">
+        <div class="wire-title">
+          <p class="form-no">Form PD-W · Wire log between two origins</p>
+          <h2 id="wire-heading">Cross-Origin Wire</h2>
+        </div>
+        <p class="wire-consent">One click sends <strong id="wire-peer">HarborQuote</strong> the corridor, mode, cargo class, container, weight, volume and HS codes. No API key. Prices, tax ID and margin stay here.</p>
+        <button type="button" id="wire-run" class="button-ink">Run Live 2-Origin Handshake</button>
+        <button type="button" id="wire-toggle" class="button-outline small" aria-expanded="false" aria-controls="wire-body">Show</button>
+      </header>
+      <p class="wire-status" id="wire-status" role="status"></p>
+      <div id="wire-body" hidden></div>
+    </section>
     <main class="desk">
       <div class="col-main">
         <section id="manifest" class="sheet" aria-labelledby="manifest-heading">
@@ -185,6 +200,8 @@
               <button type="button" id="cert-file-button" class="button-outline small">Verify a certificate (.json)</button>
             </div>
             <div id="cert-check-result" class="cert-check-result" role="status" aria-live="polite"></div>
+            <div id="tamper-lab" class="tamper-lab" hidden></div>
+            <p id="tamper-announce" class="visually-hidden" role="status"></p>
           </div>
         </section>
       </div>

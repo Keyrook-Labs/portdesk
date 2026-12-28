@@ -7,6 +7,7 @@ import { CustomsSeal } from "./seal.js";
 import { Digest } from "./digest.js";
 import { FxRates } from "./fx-rates.js";
 import { ClearanceJourney } from "./journey.js";
+import { SealTamper } from "./seal-tamper.js";
 
 /**
  * Create an element with properties and children.
@@ -126,6 +127,7 @@ export class DeskView {
     DeskView.renderFirewall(state);
     DeskView.renderSealBand(state);
     DeskView.renderSeal(state);
+    DeskView.syncTamperLab();
     DeskView.renderJourney(state);
     // Sealing makes open guidance for the earlier steps out of date.
     const sealed = state.status === "sealed";
@@ -563,7 +565,7 @@ export class DeskView {
     const quote = state.freightQuote;
     const body = $("freight-body");
     if (!quote) {
-      body.replaceChildren(h("p", { class: "empty" }, "No quote attached yet. HarborQuote receives only the six fields shown below."));
+      body.replaceChildren(h("p", { class: "empty" }, "No quote attached yet. A quote request sends HarborQuote only the six fields shown below."));
       return;
     }
     const row = (label, value) => [h("dt", {}, label), h("dd", { class: "mono" }, value)];
@@ -670,7 +672,7 @@ export class DeskView {
     if (request.ok) {
       const bytes = new TextEncoder().encode(JSON.stringify(request.args)).length;
       $("fw-shared").replaceChildren(...Object.entries(request.args).flatMap(([key, value]) => [h("dt", {}, key), h("dd", {}, String(value))]));
-      $("fw-shared-foot").textContent = `${Object.keys(request.args).length} fields, ${bytes} bytes of JSON. ${state.freightQuote ? "Sent once, after you allowed it." : "Sent only after you allow it."}`;
+      $("fw-shared-foot").textContent = `${Object.keys(request.args).length} fields, ${bytes} bytes of JSON. ${state.freightQuote ? "Sent once, after you allowed it." : "Sent only after you allow it."} The Cross-Origin Wire also sends the container type and HS codes.`;
     } else {
       $("fw-shared").replaceChildren();
       $("fw-shared-foot").textContent = request.reason;
@@ -727,6 +729,8 @@ export class DeskView {
         h("div", { class: "proofs", role: "status" },
           checks.genuine ? DeskView.proofBadge(checks.genuine) : h("p", { class: "fine" }, "Verify recomputes the manifest digest and runs crypto.subtle.verify with the certificate's public key."),
           checks.tampered ? DeskView.proofBadge(checks.tampered) : null),
+        h("div", { class: "row" },
+          h("button", { type: "button", class: "link-button", id: "open-tamper", onclick: () => DeskView.goToTamper() }, "Tamper test: raise the freight total by $1 →")),
         h("div", { class: "row seal-export" },
           h("span", { class: "seal-export-label" }, "Certificate"),
           h("button", { type: "button", class: "button-outline small", id: "download-seal", onclick: () => DeskView.downloadCertificate(sealed) }, "Download certificate (.json)"),
@@ -895,11 +899,144 @@ export class DeskView {
   static async verifyExternal(file) {
     const box = $("cert-check-result");
     box.replaceChildren(h("p", { class: "fine" }, `Checking ${file.name} …`));
-    const check = file.size > 1024 * 1024
+    const text = file.size > 1024 * 1024 ? null : await file.text();
+    const check = text === null
       ? { valid: false, code: "malformed", reason: `The file is ${Math.round(file.size / 1024)} KB; a certificate is a few KB.` }
-      : await CustomsSeal.verifyBundle(await file.text(), DeskView.desk.subtle);
+      : await CustomsSeal.verifyBundle(text, DeskView.desk.subtle);
     box.replaceChildren(DeskView.externalBadge(check, file.name));
+    // The tamper test follows the last certificate that verified: this file, or else
+    // the filing's own seal.
+    if (check.valid) {
+      await DeskView.openLab({ source: "file", label: file.name, bundle: JSON.parse(text) });
+    } else if (DeskView.lab?.source === "file") {
+      DeskView.lab = null;
+      DeskView.renderTamperLab();
+      DeskView.labFiling = null;
+      DeskView.syncTamperLab();
+    }
     return check;
+  }
+
+  /**
+   * Keep the tamper test on the newest seal: open it when the filing is sealed, and drop
+   * it when that filing is replaced. A loaded certificate stays until then.
+   */
+  static syncTamperLab() {
+    const sealed = DeskView.desk.sealed;
+    const filingId = sealed?.certificate.filingId || null;
+    if (filingId === DeskView.labFiling) {
+      return;
+    }
+    DeskView.labFiling = filingId;
+    if (sealed) {
+      DeskView.openFilingLab();
+      return;
+    }
+    if (DeskView.lab?.source === "filing") {
+      DeskView.lab = null;
+    }
+    DeskView.renderTamperLab();
+  }
+
+  /**
+   * Put this filing's seal, exported as a certificate bundle, on the tamper test.
+   *
+   * :return: A promise that resolves once it is verified.
+   */
+  static openFilingLab() {
+    const sealed = DeskView.desk.sealed;
+    return DeskView.openLab({ source: "filing", label: `This filing · ${sealed.certificate.filingId}`, bundle: CustomsSeal.exportBundle(sealed, DeskView.desk.subtle) });
+  }
+
+  /**
+   * Verify a bundle and show it on the tamper test.
+   *
+   * :param options: {source: "filing" or "file", label, bundle: the bundle or a promise of it}.
+   */
+  static async openLab({ source, label, bundle }) {
+    const lab = { source, label, original: null, check: null, change: null };
+    DeskView.lab = lab;
+    DeskView.renderTamperLab();
+    lab.original = await bundle;
+    lab.check = await SealTamper.check(lab.original, DeskView.desk.subtle);
+    if (DeskView.lab === lab) {
+      DeskView.renderTamperLab();
+    }
+  }
+
+  /**
+   * Change the freight total by $1 in a copy, or go back to the certificate as issued,
+   * and run the real verification again either way.
+   *
+   * :param tamper: True to tamper, false to restore.
+   */
+  static async runTamper(tamper) {
+    const lab = DeskView.lab;
+    const forged = tamper ? SealTamper.tamper(lab.original) : null;
+    const check = await SealTamper.check(forged ? forged.bundle : lab.original, DeskView.desk.subtle);
+    if (DeskView.lab !== lab) {
+      return;
+    }
+    lab.change = forged ? forged.change : null;
+    lab.check = check;
+    DeskView.renderTamperLab();
+    $("tamper-announce").textContent = check.intact ? "Seal intact." : `Tampered payload rejected. ${check.reason}`;
+    $(tamper ? "tamper-restore" : "tamper-simulate").focus({ preventScroll: true });
+  }
+
+  /**
+   * A digest in blocks of eight, with each character that differs from the other marked.
+   */
+  static digest(value, other) {
+    return Array.from({ length: 8 }, (_, block) => h("span", { class: "hash-block" },
+      ...[...value.slice(block * 8, block * 8 + 8)].map((char, index) => (char === other[block * 8 + index] ? char : h("mark", {}, char)))));
+  }
+
+  static renderTamperLab() {
+    const box = $("tamper-lab");
+    const lab = DeskView.lab;
+    box.hidden = !lab?.check;
+    if (box.hidden) {
+      box.replaceChildren();
+      return;
+    }
+    const { check, change } = lab;
+    const freight = SealTamper.freightCents(lab.original.manifest);
+    const mark = check.intact ? s("path", { d: "M4 10.5l4 4 8-9" }) : s("path", { d: "M5 5l10 10M15 5L5 15" });
+    box.replaceChildren(
+      h("p", { class: "tamper-head" }, h("strong", {}, "Tamper test"), h("span", { class: "mono" }, lab.label)),
+      h("div", { class: `proof-badge ${check.intact ? "genuine good" : "bad"}` },
+        s("svg", { class: "proof-mark", viewBox: "0 0 20 20", "aria-hidden": "true" }, mark),
+        h("p", {},
+          h("strong", {}, check.intact ? "Seal Intact" : "Tampered Payload Rejected"),
+          h("span", {}, check.intact ? "The manifest hashes to the committed SHA-256, and the ECDSA P-256 signature verifies." : check.reason))),
+      freight === null
+        ? h("p", { class: "fine" }, "This certificate holds no freight quote to change.")
+        : h("p", { class: "tamper-change" }, "Freight total ",
+          change ? [h("del", { class: "mono" }, change.before), " → ", h("ins", { class: "mono" }, change.after), " in a copy, +$1.00"] : h("span", { class: "mono" }, CustomsEngine.usd(freight))),
+      h("dl", { class: "tamper-hashes mono" },
+        h("dt", {}, "committed"), h("dd", {}, DeskView.digest(check.committed, check.recomputed)),
+        h("dt", {}, "recomputed"), h("dd", {}, DeskView.digest(check.recomputed, check.committed))),
+      h("p", { class: `tamper-count${check.differing ? " bad" : ""}` }, check.differing ? `Hash mismatch: ${check.differing} of 64 hex characters differ.` : "Both SHA-256 digests match, character for character."),
+      h("div", { class: "row" },
+        h("button", { type: "button", class: "button-crimson small", id: "tamper-simulate", disabled: Boolean(change) || freight === null, onclick: () => DeskView.runTamper(true) }, "Simulate Tamper (+1 USD)"),
+        h("button", { type: "button", class: "button-outline small", id: "tamper-restore", disabled: !change, onclick: () => DeskView.runTamper(false) }, "Restore Valid Seal")),
+    );
+    if (lab.source === "file" && DeskView.desk.sealed) {
+      box.append(h("button", { type: "button", class: "link-button", onclick: () => DeskView.openFilingLab() }, "Test this filing's seal instead"));
+    }
+  }
+
+  /**
+   * Scroll from the stamp on Form PD-1 to this filing's tamper test.
+   */
+  static async goToTamper() {
+    if (DeskView.lab?.source !== "filing") {
+      await DeskView.openFilingLab();
+    }
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    $("tamper-lab").scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
+    $("tamper-simulate").focus({ preventScroll: true });
   }
 
   /**

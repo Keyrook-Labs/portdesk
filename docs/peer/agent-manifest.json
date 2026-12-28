@@ -30,7 +30,7 @@
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Local agents and page-local actions only. Its three reads are shared with every site through bridge/bridge-actions.js."
+    "note": "Local agents and page-local actions only. Its five reads are shared with every site through bridge/bridge-actions.js."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
@@ -75,7 +75,9 @@
     "agentTools": [
       "get_carrier_lanes",
       "quote_freight_shipment",
-      "check_port_congestion"
+      "check_port_congestion",
+      "quote_voyage",
+      "compare_incoterms"
     ]
   }
 }

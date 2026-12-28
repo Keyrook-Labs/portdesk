@@ -389,6 +389,36 @@ export class FreightEngine {
     };
   }
 
+  // The freight legs the seller pays under each Incoterm. The buyer pays the rest.
+  static FREIGHT_SPLITS = { FOB: ["origin"], CIF: ["origin", "main"], DDP: ["origin", "main", "destination"] };
+
+  /**
+   * Split a quote's freight charges between seller and buyer under FOB, CIF and DDP.
+   * Freight only: HarborQuote receives no goods value, so insurance, duties and VAT are
+   * not priced.
+   *
+   * :param quote: A result of quote() with ok true.
+   * :return: One row per Incoterm with each side's amount and legs.
+   */
+  static compareIncoterms(quote) {
+    const [origin, main, destination] = quote.quoteToken.split(".").slice(10, 13).map(Number);
+    const legs = { origin, main, destination };
+    const names = { origin: "Origin charges", main: "Main freight", destination: "Destination charges" };
+    return Object.entries(FreightEngine.FREIGHT_SPLITS).map(([incoterm, sellerLegs]) => {
+      const buyerLegs = Object.keys(legs).filter(leg => !sellerLegs.includes(leg));
+      const sum = keys => keys.reduce((total, key) => total + legs[key], 0);
+      return {
+        incoterm,
+        sellerPays: FreightEngine.usd(sum(sellerLegs)),
+        sellerPaysCents: sum(sellerLegs),
+        sellerCovers: sellerLegs.map(leg => names[leg]),
+        buyerPays: FreightEngine.usd(sum(buyerLegs)),
+        buyerPaysCents: sum(buyerLegs),
+        buyerCovers: buyerLegs.map(leg => names[leg]),
+      };
+    });
+  }
+
   /**
    * Read a quote as a voyage: the first sailing's cutoff and departure, transit, the
    * destination congestion buffer, the estimated availability date and how full the

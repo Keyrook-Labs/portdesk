@@ -1,4 +1,4 @@
-// HarborQuote's three read actions, defined once. site-actions.js registers them for the
+// HarborQuote's five read actions, defined once. site-actions.js registers them for the
 // page (local-only) and bridge/bridge-actions.js for other agent sites (bridge, every
 // origin), so the names, schemas and descriptions are identical on both paths.
 import { FreightData } from "./freight-engine.js";
@@ -7,6 +7,18 @@ const SEA_AND_AIR = Object.keys(FreightData.PORTS);
 const ORIGINS = Object.entries(FreightData.PORTS).filter(([, port]) => port.country === "VN").map(([code]) => code);
 const DESTINATIONS = Object.entries(FreightData.PORTS).filter(([, port]) => port.country !== "VN").map(([code]) => code);
 
+// The fields that describe one shipment, shared by every action that quotes it.
+const SHIPMENT = {
+  originPort: { type: "string", enum: ORIGINS, description: "VNCLI or VNHPH for ocean, SGN for air." },
+  destinationPort: { type: "string", enum: DESTINATIONS, description: "Destination port or airport code." },
+  mode: { type: "string", enum: ["OCEAN", "LCL", "AIR"], description: "OCEAN is full containers." },
+  cargoClass: { type: "string", enum: ["general", "dangerous", "chilled", "frozen"], description: "Cargo class." },
+  grossKg: { type: "integer", minimum: 1, maximum: 500000, description: "Total gross weight in kg." },
+  volumeM3: { type: "number", minimum: 0.01, maximum: 2000, description: "Total volume in m³." },
+  equipment: { type: "string", enum: ["auto", "20GP", "40HC", "40RF"], description: "Container type for OCEAN; default auto." },
+};
+const SHIPMENT_REQUIRED = ["originPort", "destinationPort", "mode", "cargoClass", "grossKg", "volumeM3"];
+
 /**
  * Build the action definitions over a QuoteDesk.
  */
@@ -14,7 +26,7 @@ export class QuoteActions {
   /**
    * :param desk: A QuoteDesk.
    * :param sharing: {} for the page, or {availability, callerOrigins} for the bridge.
-   * :return: The three definitions.
+   * :return: The five definitions.
    */
   static definitions(desk, sharing = {}) {
     return [
@@ -41,16 +53,8 @@ export class QuoteActions {
         inputSchema: {
           type: "object",
           additionalProperties: false,
-          required: ["originPort", "destinationPort", "mode", "cargoClass", "grossKg", "volumeM3"],
-          properties: {
-            originPort: { type: "string", enum: ORIGINS, description: "VNCLI or VNHPH for ocean, SGN for air." },
-            destinationPort: { type: "string", enum: DESTINATIONS, description: "Destination port or airport code." },
-            mode: { type: "string", enum: ["OCEAN", "LCL", "AIR"], description: "OCEAN is full containers." },
-            cargoClass: { type: "string", enum: ["general", "dangerous", "chilled", "frozen"], description: "Cargo class." },
-            grossKg: { type: "integer", minimum: 1, maximum: 500000, description: "Total gross weight in kg." },
-            volumeM3: { type: "number", minimum: 0.01, maximum: 2000, description: "Total volume in m³." },
-            equipment: { type: "string", enum: ["auto", "20GP", "40HC", "40RF"], description: "Container type for OCEAN; default auto." },
-          },
+          required: SHIPMENT_REQUIRED,
+          properties: SHIPMENT,
         },
         execute: args => desk.quoteFreightShipment(args),
       },
@@ -67,6 +71,35 @@ export class QuoteActions {
           },
         },
         execute: args => desk.checkPortCongestion(args),
+      },
+      {
+        name: "quote_voyage",
+        description: "Quote one shipment as a voyage: cutoff, departure, arrival, congestion buffer, availability date, container fill and the quoteToken. hsCodes are the booking manifest's HS codes. Changes nothing; does not book space.",
+        effect: "read",
+        ...sharing,
+        inputSchema: {
+          type: "object",
+          additionalProperties: false,
+          required: SHIPMENT_REQUIRED,
+          properties: {
+            ...SHIPMENT,
+            hsCodes: { type: "array", maxItems: 12, items: { type: "string", maxLength: 7 }, description: "Six-digit HS codes, such as 0306.17." },
+          },
+        },
+        execute: args => desk.quoteVoyage(args),
+      },
+      {
+        name: "compare_incoterms",
+        description: "Split one shipment's freight charges between seller and buyer under FOB, CIF and DDP. Freight only: no goods value, insurance, duties or VAT. Changes nothing.",
+        effect: "read",
+        ...sharing,
+        inputSchema: {
+          type: "object",
+          additionalProperties: false,
+          required: SHIPMENT_REQUIRED,
+          properties: SHIPMENT,
+        },
+        execute: args => desk.compareIncoterms(args),
       },
     ];
   }

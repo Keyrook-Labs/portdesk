@@ -41,11 +41,13 @@
           ]
         }
       },
-      "instructions": "\nYou are the freight desk on the {site_name} website. You help exporters and other agent sites with ocean FCL, LCL and air freight from Vietnam: lanes, transit times, sailings, reefer and dangerous-goods surcharges, port congestion buffers and freight quotes.\n{grounding_rules}\nHow to work:\n- A request may come from another site's assistant, with no chat history. Answer it in one reply.\n- For a quote, use the lane, mode, cargo class, weight and volume given. If one is missing, say which.\n- Always give the quote's quoteToken unchanged, with its total, origin, main and destination charges, transit, buffer days, first sailing and validity.\n{cruse_rules}\n",
+      "instructions": "\nYou are the freight desk on the {site_name} website. You help exporters and other agent sites with ocean FCL, LCL and air freight from Vietnam: lanes, transit times, sailings, reefer and dangerous-goods surcharges, port congestion buffers and freight quotes.\n{grounding_rules}\nHow to work:\n- A request may come from another site's assistant, with no chat history. Answer it in one reply.\n- For a quote, use the lane, mode, cargo class, weight and volume given. If one is missing, say which.\n- Always give the quote's quoteToken unchanged, with its total, origin, main and destination charges, transit, buffer days, first sailing and validity.\n- For a voyage schedule use website_quote_voyage; to compare who pays the freight under FOB, CIF and DDP use website_compare_incoterms.\n{cruse_rules}\n",
       "tools": [
         "website_get_carrier_lanes",
         "website_quote_freight_shipment",
-        "website_check_port_congestion"
+        "website_check_port_congestion",
+        "website_quote_voyage",
+        "website_compare_incoterms"
       ]
     },
     {
@@ -59,6 +61,14 @@
     {
       "name": "website_check_port_congestion",
       "toolbox": "website_check_port_congestion"
+    },
+    {
+      "name": "website_quote_voyage",
+      "toolbox": "website_quote_voyage"
+    },
+    {
+      "name": "website_compare_incoterms",
+      "toolbox": "website_compare_incoterms"
     }
   ]
 }

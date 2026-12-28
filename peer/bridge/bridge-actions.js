@@ -1,5 +1,5 @@
 // The reads HarborQuote shares with every agent site, through its action bridge. The
-// bridge frame has no page, so this uses a fresh QuoteDesk on today's clock. The three
+// bridge frame has no page, so this uses a fresh QuoteDesk on today's clock. The five
 // reads return only the public tariff sheet, the congestion board and quotes computed
 // from it, the same facts this site's page shows, so callerOrigins is "*".
 import { QuoteDesk } from "../quote-desk.js";
