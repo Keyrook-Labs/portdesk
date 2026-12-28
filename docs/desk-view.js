@@ -6,6 +6,7 @@ import { CustomsEngine } from "./customs-engine.js";
 import { CustomsSeal } from "./seal.js";
 import { Digest } from "./digest.js";
 import { FxRates } from "./fx-rates.js";
+import { ClearanceJourney } from "./journey.js";
 
 /**
  * Create an element with properties and children.
@@ -69,6 +70,7 @@ export function s(tag, attrs = {}, ...children) {
 // Airport names for the air lane, keyed by the IATA codes in CustomsData.
 const AIRPORTS = { SGN: "Tan Son Nhat", LAX: "Los Angeles", AMS: "Amsterdam Schiphol", NRT: "Tokyo Narita", SIN: "Singapore Changi", LHR: "London Heathrow" };
 const MODE_NAMES = { OCEAN: "Ocean FCL", LCL: "Ocean LCL", AIR: "Air" };
+const STEP_TARGETS = { cargo: "cargo-block", freight: "freight", documents: "documents", seal: "seal" };
 
 /**
  * The PortDesk view.
@@ -81,6 +83,8 @@ export class DeskView {
    */
   static mount(desk) {
     DeskView.desk = desk;
+    DeskView.buildJourney();
+    DeskView.buildLoad();
     $("add-sku").replaceChildren(...CustomsData.SKUS.map(sku => h("option", { value: sku.id }, `${sku.id} — ${sku.name}`)));
     $("dataset-id").textContent = CustomsData.DATASET;
     $("footer-dataset").textContent = CustomsData.DATASET;
@@ -120,6 +124,136 @@ export class DeskView {
     DeskView.renderFirewall(state);
     DeskView.renderSealBand(state);
     DeskView.renderSeal(state);
+    DeskView.renderJourney(state);
+    // Sealing makes open guidance for the earlier steps out of date.
+    const sealed = state.status === "sealed";
+    if (sealed && !DeskView.wasSealed && DeskView.focusStep !== "seal") {
+      DeskView.focusStep = null;
+    }
+    DeskView.wasSealed = sealed;
+    DeskView.renderStepCue();
+  }
+
+  /**
+   * The four journey buttons, built once so keyboard focus survives re-renders.
+   */
+  static buildJourney() {
+    $("journey-steps").replaceChildren(...Object.keys(STEP_TARGETS).map(id => h("li", { "data-step": id },
+      h("button", { type: "button", onclick: () => DeskView.goToStep(id) },
+        h("span", { class: "journey-mark" }),
+        h("span", { class: "journey-text" },
+          h("span", { class: "journey-title" }),
+          h("span", { class: "journey-status" }),
+          h("span", { class: "journey-ref mono" }))))));
+  }
+
+  static renderJourney(state) {
+    const journey = ClearanceJourney.steps(state);
+    DeskView.journey = journey;
+    for (const step of journey.steps) {
+      const item = $("journey-steps").querySelector(`[data-step="${step.id}"]`);
+      const current = step.id === journey.next;
+      item.className = `${step.tone}${current ? " current" : ""}`;
+      const button = item.firstChild;
+      if (current) {
+        button.setAttribute("aria-current", "step");
+      } else {
+        button.removeAttribute("aria-current");
+      }
+      button.querySelector(".journey-mark").replaceChildren(DeskView.journeyMark(step));
+      button.querySelector(".journey-title").textContent = step.title;
+      button.querySelector(".journey-status").textContent = step.status;
+      button.querySelector(".journey-ref").textContent = step.ref;
+    }
+    const next = journey.steps.find(step => step.id === journey.next);
+    const lead = next.done ? "All four steps done." : `Next step · ${next.number}. ${next.title}:`;
+    const cue = $("journey-cue");
+    // Rewrite only on a change, so screen readers hear each next step once.
+    if (cue.dataset.text !== `${lead} ${next.hint}`) {
+      cue.dataset.text = `${lead} ${next.hint}`;
+      cue.replaceChildren(h("strong", {}, lead), ` ${next.hint} `,
+        h("button", { type: "button", class: "link-button", onclick: () => DeskView.goToStep(next.id) }, "Show me →"));
+    }
+  }
+
+  /**
+   * A step's mark: its number, a tick when done, or the crimson seal once sealed.
+   *
+   * :param step: A step from ClearanceJourney.steps().
+   * :return: A string or an SVG element.
+   */
+  static journeyMark(step) {
+    if (step.tone === "sealed") {
+      return s("svg", { viewBox: "0 0 24 24", "aria-label": "Sealed", role: "img" },
+        s("circle", { cx: 12, cy: 12, r: 10.5, class: "mark-ring" }),
+        s("circle", { cx: 12, cy: 12, r: 7.5, class: "mark-ring dashed" }),
+        s("path", { d: "M8.2 12.3l2.6 2.6 5-5.6", class: "mark-tick" }));
+    }
+    if (step.done) {
+      return s("svg", { viewBox: "0 0 20 20", "aria-label": "Done", role: "img" }, s("path", { d: "M5 10.5l3.4 3.4L15.2 6.4", class: "mark-tick" }));
+    }
+    return String(step.number);
+  }
+
+  static stepTarget(id) {
+    return id === "seal" && DeskView.desk.sealed ? $("seal-band") : $(STEP_TARGETS[id]);
+  }
+
+  /**
+   * Scroll to a step's section, highlight it and show what to do there.
+   *
+   * :param id: "cargo", "freight", "documents" or "seal".
+   */
+  static goToStep(id) {
+    DeskView.focusStep = id;
+    DeskView.renderStepCue();
+    const target = DeskView.stepTarget(id);
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const block = target.offsetHeight > window.innerHeight * 0.8 ? "start" : "center";
+    target.scrollIntoView({ behavior: still ? "auto" : "smooth", block });
+    target.classList.remove("journey-flash");
+    void target.offsetWidth;
+    target.classList.add("journey-flash");
+    clearTimeout(DeskView.flashTimer);
+    DeskView.flashTimer = setTimeout(() => target.classList.remove("journey-flash"), 2200);
+    target.querySelector(".step-cue")?.focus({ preventScroll: true });
+  }
+
+  /**
+   * The guidance cue inside the section of the chosen step. It follows the filing, so it
+   * turns to "done" and offers the next step as the visitor works.
+   */
+  static renderStepCue() {
+    for (const old of document.querySelectorAll(".step-cue")) {
+      old.remove();
+    }
+    const id = DeskView.focusStep;
+    if (!id || !DeskView.journey) {
+      return;
+    }
+    const step = DeskView.journey.steps.find(entry => entry.id === id);
+    const next = DeskView.journey.steps.find(entry => entry.id === DeskView.journey.next);
+    const jump = step.done ? !next.done && next : next.number < step.number && next;
+    const close = () => {
+      DeskView.focusStep = null;
+      DeskView.renderStepCue();
+    };
+    const label = step.done
+      ? `Step ${step.number} of 4 · ${step.title} · done`
+      : `${step === next ? "Next step" : "Step"} · ${step.number} of 4 · ${step.title}`;
+    const cue = h("div", { class: `step-cue ${step.tone}`, tabindex: "-1" },
+      h("p", {},
+        h("span", { class: "step-cue-label" }, label),
+        step.hint),
+      jump ? h("button", { type: "button", class: "button-outline small", onclick: () => DeskView.goToStep(jump.id) }, `${step.done ? "Next" : "First"}: ${jump.title} →`) : null,
+      h("button", { type: "button", class: "icon-button", "aria-label": "Close guidance", onclick: close }, "×"));
+    const target = DeskView.stepTarget(id);
+    const head = target.querySelector(":scope > .card-head");
+    if (head) {
+      head.after(cue);
+    } else {
+      target.prepend(cue);
+    }
   }
 
   static renderMeta(state) {
@@ -167,7 +301,7 @@ export class DeskView {
       h("td", { class: "mono" }, line.hsCode),
       h("td", { class: "num" }, h("input", {
         type: "number", min: "0", max: "100000", step: "1", value: String(line.quantity), class: "qty", disabled: locked,
-        "aria-label": `Quantity of ${line.sku}`,
+        "aria-label": `Quantity of ${line.sku}`, "data-sku": line.sku, oninput: DeskView.previewLoad,
         onchange: event => DeskView.apply({ lines: [{ sku: line.sku, quantity: Number.parseInt(event.target.value, 10) || 0 }] }, "cargo-error"),
       }), h("span", { class: "row-sub" }, line.unit)),
       h("td", { class: "num mono" }, line.unitPrice),
@@ -179,24 +313,98 @@ export class DeskView {
     }
     $("cargo-rows").replaceChildren(...rows);
     $("add-line-form").hidden = locked;
-    const cube = $("cube");
     if (state.shipment.problem) {
-      cube.replaceChildren(h("p", { class: "form-error" }, state.shipment.problem));
+      DeskView.renderLoad(null, state.shipment.problem);
       return;
     }
-    const plan = state.shipment.cubeEstimate;
-    const bar = (label, pct) => h("div", { class: "meter" },
-      h("span", { class: "meter-label" }, label),
-      h("span", { class: "meter-track" }, h("span", { class: "meter-fill", style: `width:${Math.min(100, pct)}%` })),
-      h("span", { class: "meter-value mono" }, `${pct}%`));
-    cube.replaceChildren(
-      h("p", { class: "cube-line" },
-        h("span", { class: "mono" }, `${state.shipment.grossKg.toLocaleString("en-US")} kg`), " gross · ",
-        h("span", { class: "mono" }, `${state.shipment.volumeM3} m³`), ` · ${state.shipment.cargoClass} cargo · cube estimate `,
-        h("strong", {}, `${plan.count} × ${plan.equipmentLabel}`)),
-      bar("Volume", plan.volumeUsePct),
-      bar("Payload", plan.weightUsePct),
-    );
+    DeskView.renderLoad(state.lines.length ? state.shipment : null);
+  }
+
+  /**
+   * The load strip's parts, built once so the bars animate as the quantities change.
+   */
+  static buildLoad() {
+    const gauge = (id, label) => h("div", { class: "gauge", "data-gauge": id },
+      h("span", { class: "gauge-label" }, label),
+      h("span", { class: "gauge-track", role: "meter", "aria-label": `${label} of one box`, "aria-valuemin": "0", "aria-valuemax": "100" },
+        h("span", { class: "gauge-fill" }),
+        h("span", { class: "gauge-excess" }),
+        h("span", { class: "gauge-limit" })),
+      h("span", { class: "gauge-value mono" }));
+    $("load-strip").replaceChildren(
+      h("div", { class: "load-head" }, h("p", { class: "load-title" }), h("p", { class: "load-sum" })),
+      gauge("payload", "Payload"),
+      gauge("cube", "Cube"),
+      h("p", { class: "split-alert", role: "status" }));
+  }
+
+  /**
+   * Payload and cube against one box, with a split alert when either is over.
+   *
+   * :param shipment: {grossKg, volumeM3, cargoClass}, or null for no load to show.
+   * :param problem: Why there is no load, when the lines cannot ship together.
+   */
+  static renderLoad(shipment, problem) {
+    const strip = $("load-strip");
+    const title = strip.querySelector(".load-title");
+    const alert = strip.querySelector(".split-alert");
+    strip.classList.toggle("empty", !shipment);
+    title.classList.toggle("form-error", Boolean(problem));
+    if (!shipment) {
+      title.textContent = problem || "Container load: add cargo to see payload and cube.";
+      alert.replaceChildren();
+      return;
+    }
+    const load = CustomsEngine.containerLoad(shipment);
+    const number = value => value.toLocaleString("en-US");
+    title.replaceChildren("Container load · one ", h("strong", {}, `${load.equipmentLabel} (${load.equipment})`));
+    strip.querySelector(".load-sum").replaceChildren(
+      h("span", { class: "mono" }, `${number(load.grossKg)} kg`), " gross · ",
+      h("span", { class: "mono" }, `${load.volumeM3} m³`), ` · ${shipment.cargoClass} · plan `,
+      h("strong", {}, `${load.containers} × ${load.equipment}`));
+    const fill = (id, pct, over, text) => {
+      const gauge = strip.querySelector(`[data-gauge="${id}"]`);
+      // Past 100% the bar rescales, so the limit mark moves left and the excess shows.
+      const scale = Math.max(100, pct);
+      gauge.classList.toggle("over", over);
+      gauge.style.setProperty("--quarter", `${2500 / scale}%`);
+      gauge.querySelector(".gauge-fill").style.width = `${(Math.min(pct, 100) / scale) * 100}%`;
+      const excess = gauge.querySelector(".gauge-excess");
+      excess.style.left = `${(100 / scale) * 100}%`;
+      excess.style.width = `${(Math.max(0, pct - 100) / scale) * 100}%`;
+      gauge.querySelector(".gauge-limit").style.left = `${(100 / scale) * 100}%`;
+      const track = gauge.querySelector(".gauge-track");
+      track.setAttribute("aria-valuenow", String(Math.min(100, pct)));
+      track.setAttribute("aria-valuetext", `${pct}%, ${text}`);
+      gauge.querySelector(".gauge-value").replaceChildren(h("strong", {}, `${pct}%`), ` · ${text}`);
+    };
+    fill("payload", load.payloadPct, load.overPayload, `${number(load.grossKg)} / ${number(load.maxPayloadKg)} kg`);
+    fill("cube", load.cubePct, load.overCube, `${number(load.volumeM3)} / ${number(load.usableM3)} m³`);
+    alert.className = `split-alert ${load.overPayload ? "crimson" : "amber"}`;
+    if (load.containers === 1) {
+      alert.replaceChildren();
+      return;
+    }
+    const causes = [load.overPayload && "payload", load.overCube && "cube"].filter(Boolean).join(" and ");
+    alert.replaceChildren(
+      h("strong", {}, `Split to ${load.containers}×${load.equipment}`),
+      ` Over one box's ${causes} limit. Split evenly, each box carries ${load.splitPayloadPct}% payload and ${load.splitCubePct}% cube.`);
+  }
+
+  /**
+   * Show the load for the quantities as typed, before the change is applied.
+   */
+  static previewLoad() {
+    const inputs = [...document.querySelectorAll("#cargo-rows input.qty")];
+    const lines = inputs.map(input => ({ sku: input.dataset.sku, quantity: Number(input.value) }));
+    if (inputs.some(input => input.value === "") || lines.some(line => !Number.isInteger(line.quantity) || line.quantity < 0)) {
+      return;
+    }
+    const kept = lines.filter(line => line.quantity > 0);
+    const profile = CustomsEngine.profile(kept);
+    if (profile.ok) {
+      DeskView.renderLoad(kept.length ? profile : null);
+    }
   }
 
   static renderComputed(state) {
@@ -371,7 +579,7 @@ export class DeskView {
     const parts = [];
     if (plan) {
       if (mode === "OCEAN") {
-        parts.push(`${plan.count} × ${plan.equipmentLabel}`, `${plan.volumeUsePct}% cube`);
+        parts.push(`${plan.count} × ${plan.equipmentLabel}`, `${Math.round(plan.volumeUsePct)}% cube`);
       } else if (mode === "LCL") {
         parts.push("consolidated", `${state.shipment.volumeM3} m³`);
       } else {

@@ -35,7 +35,7 @@ the visitor's own LLM key. Both sites are static files with no backend.
 
 | PortDesk (`http://localhost:8080/`) | HarborQuote (`http://localhost:8081/`) |
 | --- | --- |
-| ![PortDesk export clearance desk at 1280×800](docs_dev/screenshot-portdesk.png) | ![HarborQuote freight desk at 1280×800](docs_dev/screenshot-harborquote.png) |
+| ![PortDesk Form PD-1 with the four-step clearance journey, verified HarborQuote quote and 40′ reefer load gauge](docs_dev/screenshot-portdesk.png) | ![HarborQuote voyage schedule strip, clickable ocean lanes and live quote card](docs_dev/screenshot-harborquote.png) |
 
 After the recorded replay: HarborQuote's quote is attached, the filing is sealed with
 ECDSA P-256, and the seal is stamped on Form PD-1. **Verify signature** recomputes the
@@ -91,7 +91,7 @@ check C11 fails a network that leaks `sly_data` downstream.
 | `tools/oaw-audit/` | The auditor and its CLI |
 | `vendor/agentify-website/` | Official skill scripts: `build_network.mjs`, `serve_site.mjs`, templates |
 | `scripts/` | `serve.mjs`, `build-networks.mjs`, `build-pages.mjs`, `verify-all.mjs` |
-| `tests/` | 55 `node --test` tests |
+| `tests/` | 63 `node --test` tests |
 | `docs/` | GitHub Pages build output (`npm run build:pages`) |
 | `docs_dev/` | Screenshots, architecture diagram, demo script, Devpost text |
 
@@ -179,7 +179,7 @@ this machine. `npm run build:pages` replaces it with the hosted https URL.
 ## Verify
 
 ```sh
-npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 55 tests
+npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 63 tests
 npm test              # tests only
 npm run build:pages   # rebuild docs/ for GitHub Pages
 ```

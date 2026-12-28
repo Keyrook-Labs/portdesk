@@ -56,7 +56,7 @@ version and total payable, and the page asks the visitor to confirm.
 ![Architecture](docs_dev/ARCHITECTURE.svg)
 
 `npm run verify` runs the official builder check (0 errors, 0 warnings), oaw-audit
-`--strict` on both sites and their Pages builds, and 55 tests.
+`--strict` on both sites and their Pages builds, and 63 tests.
 
 ## Challenges
 

@@ -11,11 +11,12 @@ import { FxRates } from "./fx-rates.js";
  * tests call the same functions, so the assistant and the buttons follow one set of rules.
  */
 export class CustomsEngine {
-  // Equipment PortDesk uses for its own cube estimate: loadable volume and payload.
+  // Equipment PortDesk uses for its own cube estimate: usable volume and max payload.
+  // HarborQuote's tariff sheet uses the same figures.
   static EQUIPMENT = {
     "20GP": { m3: 28, kg: 25000, label: "20′ dry" },
     "40HC": { m3: 68, kg: 26500, label: "40′ high-cube dry" },
-    "40RF": { m3: 59, kg: 27700, label: "40′ reefer" },
+    "40RF": { m3: 58.9, kg: 26500, label: "40′ reefer" },
   };
 
   // Air freight volumetric factor: 1 m³ counts as 167 kg (IATA 1:6000).
@@ -196,7 +197,8 @@ export class CustomsEngine {
       type = "20GP";
     }
     const box = CustomsEngine.EQUIPMENT[type];
-    const count = Math.max(1, Math.ceil(profile.volumeM3 / box.m3), Math.ceil(profile.grossKg / box.kg));
+    // Compare volumes in hundredths of m³, so an exact multiple of 58.9 never rounds up.
+    const count = Math.max(1, Math.ceil(Math.round(profile.volumeM3 * 100) / Math.round(box.m3 * 100)), Math.ceil(profile.grossKg / box.kg));
     return {
       equipment: type,
       equipmentLabel: box.label,
@@ -204,6 +206,39 @@ export class CustomsEngine {
       volumeUsePct: Math.round((profile.volumeM3 / (box.m3 * count)) * 1000) / 10,
       weightUsePct: Math.round((profile.grossKg / (box.kg * count)) * 1000) / 10,
       airChargeableKg: Math.max(profile.grossKg, Math.ceil(profile.volumeM3 * CustomsEngine.AIR_KG_PER_M3)),
+    };
+  }
+
+  /**
+   * The load on one box of the planned type: payload and cube used, what overflows, and
+   * how many boxes the cargo needs. Temperature-controlled cargo plans 40′ reefers.
+   *
+   * :param profile: {grossKg, volumeM3, cargoClass}, such as a profile from profile().
+   * :return: {equipment, containers, grossKg, maxPayloadKg, payloadPct, overPayload,
+   *   volumeM3, usableM3, cubePct, overCube, splitPayloadPct, splitCubePct, ...}.
+   */
+  static containerLoad(profile) {
+    const plan = CustomsEngine.cubePlan(profile);
+    const box = CustomsEngine.EQUIPMENT[plan.equipment];
+    // A load just over a limit shows 101%, never a full 100%.
+    const percent = (value, limit) => {
+      const rounded = Math.round((value / limit) * 100);
+      return value > limit ? Math.max(101, rounded) : rounded;
+    };
+    return {
+      equipment: plan.equipment,
+      equipmentLabel: plan.equipmentLabel,
+      containers: plan.count,
+      grossKg: profile.grossKg,
+      maxPayloadKg: box.kg,
+      payloadPct: percent(profile.grossKg, box.kg),
+      overPayload: profile.grossKg > box.kg,
+      volumeM3: profile.volumeM3,
+      usableM3: box.m3,
+      cubePct: percent(profile.volumeM3, box.m3),
+      overCube: profile.volumeM3 > box.m3,
+      splitPayloadPct: Math.round((profile.grossKg / (box.kg * plan.count)) * 100),
+      splitCubePct: Math.round((profile.volumeM3 / (box.m3 * plan.count)) * 100),
     };
   }
 

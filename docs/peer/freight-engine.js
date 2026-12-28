@@ -60,10 +60,11 @@ export class FreightData {
 
   static AIR_SURCHARGES = { fuel: 0.85, screening: 0.12, frozen: 0.4, chilled: 0.65, dangerous: 0.9, minimumUsd: 150, originPerKg: 0.08, awbUsd: 35, destinationPerKg: 0.15, destinationFlatUsd: 55, maxChargeableKg: 20000 };
 
+  // Usable volume and max payload per box, the same figures PortDesk plans with.
   static EQUIPMENT = {
     "20GP": { m3: 28, kg: 25000, label: "20′ dry" },
     "40HC": { m3: 68, kg: 26500, label: "40′ high-cube dry" },
-    "40RF": { m3: 59, kg: 27700, label: "40′ reefer" },
+    "40RF": { m3: 58.9, kg: 26500, label: "40′ reefer" },
   };
 
   static ORIGIN_THC = { "20GP": 125, "40HC": 190, "40RF": 255 };
@@ -224,7 +225,8 @@ export class FreightEngine {
       return { ok: false, reason: "Reefers are for chilled or frozen cargo.", field: "equipment" };
     }
     const box = FreightData.EQUIPMENT[type];
-    const count = Math.max(1, Math.ceil(volumeM3 / box.m3), Math.ceil(grossKg / box.kg));
+    // Compare volumes in hundredths of m³, so an exact multiple of 58.9 never rounds up.
+    const count = Math.max(1, Math.ceil(Math.round(volumeM3 * 100) / Math.round(box.m3 * 100)), Math.ceil(grossKg / box.kg));
     if (count > 20) {
       return { ok: false, reason: "That needs more than 20 containers. Ask HarborQuote's desk for a contract rate.", field: "grossKg" };
     }
@@ -384,6 +386,47 @@ export class FreightEngine {
       quotedOn: FreightEngine.iso(today),
       validUntil: FreightEngine.iso(validUntil),
       note: "Indicative tariff quote. HarborQuote does not book space; the quote token lets a filing desk check the amounts.",
+    };
+  }
+
+  /**
+   * Read a quote as a voyage: the first sailing's cutoff and departure, transit, the
+   * destination congestion buffer, the estimated availability date and how full the
+   * containers are. The lane, mode and equipment come from the quote token.
+   *
+   * :param quote: A result of quote() with ok true.
+   * :return: {originPort, destinationPort, mode, carrierCode, service, cutoffDate,
+   *   departureDate, transitDays, arrivalDate, bufferDays, availableDate, load}; load is
+   *   null for LCL and air.
+   */
+  static voyage(quote) {
+    const token = quote.quoteToken.split(".");
+    const [, originPort, destinationPort, mode, equipment, containers] = token;
+    const sailing = quote.sailings[0];
+    const [year, month, day] = sailing.arrival.split("-").map(Number);
+    const available = FreightEngine.addDays(new Date(year, month - 1, day), quote.congestion.bufferDays);
+    const box = FreightData.EQUIPMENT[equipment];
+    const count = Number(containers);
+    return {
+      originPort,
+      destinationPort,
+      mode,
+      carrierCode: token.at(-2),
+      service: mode === "AIR" ? "daily freighter" : quote.service.split(" ")[0],
+      cutoffDate: sailing.cutoff,
+      departureDate: sailing.departure,
+      transitDays: quote.transitDays,
+      arrivalDate: sailing.arrival,
+      bufferDays: quote.congestion.bufferDays,
+      availableDate: FreightEngine.iso(available),
+      load: box ? {
+        equipment,
+        containers: count,
+        cubePct: Math.round((quote.volumeM3 / (box.m3 * count)) * 100),
+        usableM3: Math.round(box.m3 * count * 100) / 100,
+        payloadPct: Math.round((quote.grossKg / (box.kg * count)) * 100),
+        maxPayloadKg: box.kg * count,
+      } : null,
     };
   }
 }

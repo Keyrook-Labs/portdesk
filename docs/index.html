@@ -45,28 +45,34 @@
     <main class="desk">
       <div class="col-main">
         <section id="manifest" class="sheet" aria-labelledby="manifest-heading">
-          <header class="sheet-head">
+          <header class="sheet-head form-head">
             <p class="form-no">Form PD-1 · Bill of lading manifest</p>
             <h1 id="manifest-heading">Export filing <span id="filing-state" class="state-tag">Draft</span></h1>
-            <div id="route-strip" class="route-strip" role="img" aria-label="Shipping lane"></div>
           </header>
+          <nav class="journey" aria-label="Clearance journey">
+            <ol id="journey-steps"></ol>
+            <p class="journey-cue" id="journey-cue" role="status"></p>
+          </nav>
+          <div id="route-strip" class="route-strip" role="img" aria-label="Shipping lane"></div>
           <div id="seal-band" class="seal-band" hidden></div>
           <p class="print-only print-note">Printed copy of Form PD-1. The exporter's own pre-clearance seal, not a customs authority decision. To verify it, open the matching <code>.portdesk-seal.json</code> with “Verify a certificate” on PortDesk, or recompute SHA-256 over the canonical manifest and check the ECDSA P-256 signature with its public key.</p>
           <div class="bl-grid" id="bl-fields"></div>
-          <table class="ledger cargo" id="cargo-table">
-            <caption class="visually-hidden">Cargo lines</caption>
-            <thead><tr><th scope="col">SKU</th><th scope="col">Description</th><th scope="col">HS</th><th scope="col" class="num">Qty</th><th scope="col" class="num">Unit</th><th scope="col" class="num">Value</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
-            <tbody id="cargo-rows"></tbody>
-          </table>
-          <form id="add-line-form" class="add-line">
-            <label for="add-sku">Add cargo</label>
-            <select id="add-sku" name="sku"></select>
-            <label for="add-qty" class="visually-hidden">Quantity</label>
-            <input id="add-qty" name="quantity" type="number" min="1" max="100000" step="1" value="100" inputmode="numeric">
-            <button type="submit" class="button-ink">Add line</button>
-            <p id="cargo-error" class="form-error" role="alert"></p>
-          </form>
-          <div class="cube" id="cube"></div>
+          <div id="cargo-block">
+            <table class="ledger cargo" id="cargo-table">
+              <caption class="visually-hidden">Cargo lines</caption>
+              <thead><tr><th scope="col">SKU</th><th scope="col">Description</th><th scope="col">HS</th><th scope="col" class="num">Qty</th><th scope="col" class="num">Unit</th><th scope="col" class="num">Value</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+              <tbody id="cargo-rows"></tbody>
+            </table>
+            <form id="add-line-form" class="add-line">
+              <label for="add-sku">Add cargo</label>
+              <select id="add-sku" name="sku"></select>
+              <label for="add-qty" class="visually-hidden">Quantity</label>
+              <input id="add-qty" name="quantity" type="number" min="1" max="100000" step="1" value="100" inputmode="numeric">
+              <button type="submit" class="button-ink">Add line</button>
+              <p id="cargo-error" class="form-error" role="alert"></p>
+            </form>
+            <div class="load-strip" id="load-strip"></div>
+          </div>
         </section>
 
         <section id="duties" class="sheet" aria-labelledby="duties-heading">
