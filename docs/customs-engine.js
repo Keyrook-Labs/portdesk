@@ -4,6 +4,7 @@
 // No DOM and no private values here, so the bridge and the tests can import it.
 import { CustomsData } from "./customs-data.js";
 import { Digest } from "./digest.js";
+import { FxRates } from "./fx-rates.js";
 
 /**
  * Pure functions over CustomsData. The page (app.js), the shared bridge read and the
@@ -71,9 +72,10 @@ export class CustomsEngine {
    * :param destination: A destination key.
    * :param quantity: Units, at least 1.
    * :param claimPreference: Whether to claim the agreement rate when it is lower.
+   * :param fxSnapshot: An FxRates snapshot; when given, adds the destination-currency duty.
    * :return: {ok: true, ...classification} or {ok: false, reason, field}.
    */
-  static classify(skuId, destination, quantity = 1, claimPreference = true) {
+  static classify(skuId, destination, quantity = 1, claimPreference = true, fxSnapshot = null) {
     const sku = CustomsData.sku(skuId);
     if (!sku) {
       return { ok: false, reason: `Unknown SKU ${skuId}.`, field: "sku" };
@@ -91,6 +93,8 @@ export class CustomsEngine {
     const goodsCents = sku.unitPriceCents * quantity;
     const specificCents = row.specificCentsPerKg ? Math.round(row.specificCentsPerKg * sku.netKg * quantity) : 0;
     const vatBp = (sku.food ? lane.vatFood : lane.vatStandard) * 100;
+    const dutyCents = CustomsEngine.applyBp(goodsCents, appliedBp) + specificCents;
+    const fx = fxSnapshot ? FxRates.describe(destination, fxSnapshot) : null;
     return {
       ok: true,
       sku: sku.id,
@@ -126,6 +130,13 @@ export class CustomsEngine {
       temperature: CustomsData.REGIMES[sku.regime],
       requiredDocuments: CustomsData.documentsFor(sku, destination, claimPreference).map(doc => doc.title),
       dataset: CustomsData.DATASET,
+      ...(fx ? {
+        settlement: {
+          ...fx,
+          goodsValue: FxRates.money(goodsCents, fx.currency, fxSnapshot),
+          dutyOnGoodsValue: FxRates.money(dutyCents, fx.currency, fxSnapshot),
+        },
+      } : {}),
     };
   }
 
@@ -376,6 +387,116 @@ export class CustomsEngine {
       totalPayable: CustomsEngine.usd(payable),
       breakdown: breakdown,
       lines: lines,
+    };
+  }
+
+  /**
+   * An amount in USD and, off the US lane, in the destination currency:
+   * "$21,340.00 USD · €19,846.20 EUR".
+   *
+   * :param cents: US cents.
+   * :param destination: A destination key.
+   * :param snapshot: An FxRates snapshot.
+   * :return: The text.
+   */
+  static dual(cents, destination, snapshot = FxRates.current) {
+    const currency = FxRates.CURRENCY_BY_DESTINATION[destination] || "USD";
+    const usd = `${CustomsEngine.usd(cents)} USD`;
+    return currency === "USD" ? usd : `${usd} · ${FxRates.money(cents, currency, snapshot)}`;
+  }
+
+  /**
+   * What the destination's customs settles, in USD and the destination currency.
+   *
+   * :param computed: The result of compute().
+   * :param destination: A destination key.
+   * :param snapshot: An FxRates snapshot.
+   * :return: The FX facts plus duties, fees, import VAT, their sum and the landed cost.
+   */
+  static settlement(computed, destination, snapshot = FxRates.current) {
+    const fx = FxRates.describe(destination, snapshot);
+    const customsCents = computed.dutiesCents + computed.feesCents + computed.importVatCents;
+    const both = cents => CustomsEngine.dual(cents, destination, snapshot);
+    return {
+      ...fx,
+      importDuties: both(computed.dutiesCents),
+      importVat: both(computed.importVatCents),
+      customsSettlement: both(customsCents),
+      customsSettlementLocalMinor: FxRates.convert(customsCents, fx.currency, snapshot),
+      totalPayable: both(computed.totalPayableCents),
+      landedCost: both(computed.landedCostCents),
+    };
+  }
+
+  /**
+   * The same cargo under FOB, CIF and DDP side by side: what the exporter pays, what the
+   * buyer pays on top of the invoice, and the total landed cost (the same in each).
+   *
+   * :param filing: {destination, incoterm, claimPreference, lines, freightQuote}.
+   * :return: [{incoterm, active, exporterPaysCents, buyerPaysCents, landedCostCents, ...}].
+   */
+  static incotermMatrix(filing) {
+    return ["FOB", "CIF", "DDP"].map(term => {
+      const computed = CustomsEngine.compute({ ...filing, incoterm: term });
+      const buyer = computed.landedCostCents - computed.goodsValueCents - computed.exporterBorneCents;
+      return {
+        incoterm: term,
+        active: term === filing.incoterm,
+        goodsValueCents: computed.goodsValueCents,
+        exporterPaysCents: computed.exporterBorneCents,
+        exporterPays: CustomsEngine.usd(computed.exporterBorneCents),
+        buyerPaysCents: buyer,
+        buyerPays: CustomsEngine.usd(buyer),
+        landedCostCents: computed.landedCostCents,
+        landedCost: CustomsEngine.usd(computed.landedCostCents),
+      };
+    });
+  }
+
+  /**
+   * What claiming the trade-agreement rate saves against MFN on this filing.
+   *
+   * :param filing: {destination, claimPreference, lines, freightQuote, ...}.
+   * :return: {applies, agreement, claimed, dutySavingsCents, vatSavingsCents, mfnRates, text}.
+   */
+  static ftaSavings(filing) {
+    const lane = CustomsData.DESTINATIONS[filing.destination];
+    if (!lane.fta) {
+      return { applies: false, agreement: null, claimed: false, dutySavingsCents: 0, vatSavingsCents: 0, mfnRates: [], text: `Vietnam has no trade agreement with the ${lane.dutyRegion}, so MFN rates apply and there is no certificate saving.` };
+    }
+    const mfn = CustomsEngine.compute({ ...filing, claimPreference: false });
+    const pref = CustomsEngine.compute({ ...filing, claimPreference: true });
+    const dutySavings = mfn.dutiesCents - pref.dutiesCents;
+    const vatSavings = mfn.importVatCents - pref.importVatCents;
+    const rates = [...new Set(filing.lines
+      .map(line => CustomsData.sku(line.sku))
+      .filter(sku => CustomsData.prefersAgreement(sku, filing.destination))
+      .map(sku => CustomsData.TARIFF[sku.hs][filing.destination].mfn))].sort((a, b) => a - b);
+    const mfnText = `MFN ${rates.map(bp => CustomsEngine.pct(bp)).join(" / ")}`;
+    const claim = `${lane.fta} (${lane.originDocShort})`;
+    let text;
+    if (dutySavings <= 0) {
+      text = `${lane.fta} saves nothing on these lines: they already enter the ${lane.dutyRegion} at 0% MFN.`;
+    } else if (filing.claimPreference) {
+      text = `Claiming ${claim} saves ${CustomsEngine.usd(dutySavings)} in ${lane.dutyRegion} import duties vs ${mfnText}.`;
+    } else {
+      text = `Claiming ${claim} would save ${CustomsEngine.usd(dutySavings)} in ${lane.dutyRegion} import duties vs ${mfnText}. This filing pays MFN.`;
+    }
+    return {
+      applies: dutySavings > 0,
+      agreement: lane.fta,
+      originDocument: lane.originDoc,
+      originDocumentShort: lane.originDocShort,
+      dutyRegion: lane.dutyRegion,
+      claimed: filing.claimPreference,
+      dutySavingsCents: dutySavings,
+      dutySavings: CustomsEngine.usd(dutySavings),
+      vatSavingsCents: vatSavings,
+      vatSavings: CustomsEngine.usd(vatSavings),
+      mfnDuties: CustomsEngine.usd(mfn.dutiesCents),
+      preferentialDuties: CustomsEngine.usd(pref.dutiesCents),
+      mfnRates: rates.map(bp => CustomsEngine.pct(bp)),
+      text: text,
     };
   }
 

@@ -17,7 +17,7 @@
     <div class="protocol-bar">
       <span>Open Agentic Website · MVP profile 0.3</span>
       <span>Network <code>portdesk</code> · front agent <code>portdesk_desk</code></span>
-      <span>Partner <a id="harborquote-link" href="https://keyrook-labs.github.io/portdesk/peer/">HarborQuote Freight Desk</a></span>
+      <span>Partner <a id="harborquote-link" href="https://harborquote-peer.pages.dev/">HarborQuote Freight Desk</a></span>
     </div>
     <header class="masthead">
       <div class="wordmark">
@@ -72,6 +72,7 @@
           <header class="sheet-head">
             <p class="form-no">Schedule D · Tariff dataset <span id="dataset-id"></span></p>
             <h2 id="duties-heading">Duties &amp; landed cost</h2>
+            <p class="fx-line" id="fx-line" role="status"></p>
           </header>
           <table class="ledger" id="duty-table">
             <caption class="visually-hidden">Duty by line</caption>
@@ -85,6 +86,14 @@
             <tfoot><tr><th scope="row" colspan="2" id="payable-label">Exporter pays</th><td class="num total" id="payable-total">—</td></tr></tfoot>
           </table>
           <p class="fine" id="duty-note"></p>
+          <section class="decision" id="decision" aria-labelledby="decision-heading">
+            <header class="decision-head">
+              <h3 id="decision-heading">Decision matrix</h3>
+              <span class="via">same cargo, three Incoterms · choose a column to switch</span>
+            </header>
+            <div id="decision-matrix"></div>
+            <p class="fta-savings" id="fta-savings"></p>
+          </section>
         </section>
       </div>
 

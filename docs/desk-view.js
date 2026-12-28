@@ -5,6 +5,7 @@ import { CustomsData } from "./customs-data.js";
 import { CustomsEngine } from "./customs-engine.js";
 import { CustomsSeal } from "./seal.js";
 import { Digest } from "./digest.js";
+import { FxRates } from "./fx-rates.js";
 
 /**
  * Create an element with properties and children.
@@ -91,7 +92,10 @@ export class DeskView {
     // privacy boundary follow it before anything is requested.
     $("freight-mode").addEventListener("change", () => DeskView.render());
     desk.subscribe(() => DeskView.render());
+    // Fetch the ECB rates once; the ledger shows the labelled fallback until they arrive.
+    FxRates.subscribe(() => DeskView.render());
     DeskView.render();
+    FxRates.load();
   }
 
   static render() {
@@ -189,23 +193,109 @@ export class DeskView {
   static renderComputed(state) {
     const desk = DeskView.desk;
     const computed = CustomsEngine.compute(desk.filing);
+    const currency = FxRates.CURRENCY_BY_DESTINATION[state.destination];
+    // Off the US lane, each amount also shows in the currency the destination settles in.
+    const local = cents => (currency === "USD" ? null : h("span", { class: "row-sub mono" }, FxRates.money(cents, currency)));
     $("duty-rows").replaceChildren(...computed.lines.map(line => h("tr", {},
       h("td", {}, h("span", { class: "mono" }, line.sku), h("span", { class: "row-sub" }, `${line.quantity.toLocaleString("en-US")} × ${line.unit}`)),
       h("td", { class: "mono" }, line.hsCode),
       h("td", {}, h("span", { class: "mono" }, line.rate), h("span", { class: "row-sub" }, line.rateBasis)),
       h("td", { class: "num mono" }, line.customsValue),
-      h("td", { class: "num mono" }, line.duty),
-      h("td", { class: "num mono" }, line.importVat),
+      h("td", { class: "num mono" }, line.duty, local(line.dutyCents)),
+      h("td", { class: "num mono" }, line.importVat, local(line.importVatCents)),
     )));
     $("breakdown-rows").replaceChildren(...computed.breakdown.map(row => h("tr", { class: row.paidBy === "exporter" ? "mine" : "theirs" },
       h("td", {}, row.item),
       h("td", {}, h("span", { class: `payer ${row.paidBy}` }, row.paidBy)),
-      h("td", { class: "num mono" }, row.amount),
+      h("td", { class: "num mono" }, row.amount, row.amountCents ? local(row.amountCents) : null),
     )));
     $("payable-label").textContent = `Exporter pays under ${state.incoterm}`;
-    $("payable-total").textContent = state.freightQuote ? computed.totalPayable : "needs a freight quote";
-    $("payable-total").classList.toggle("pending", !state.freightQuote);
+    const total = $("payable-total");
+    if (state.freightQuote) {
+      total.replaceChildren(`${computed.totalPayable} USD`,
+        currency === "USD" ? null : h("span", { class: "total-local" }, ` · ${FxRates.money(computed.totalPayableCents, currency)}`));
+    } else {
+      total.replaceChildren("needs a freight quote");
+    }
+    total.classList.toggle("pending", !state.freightQuote);
     $("duty-note").textContent = `${state.valuationBasis === "CIF" ? "Duty is assessed on the CIF value: goods plus freight and insurance, spread by line value." : "US duty is assessed on the FOB transaction value; MPF and HMF are on the same value."} Goods value ${computed.goodsValue}.`;
+    DeskView.renderFx(state, computed);
+    DeskView.renderDecision(state);
+  }
+
+  /**
+   * The exchange-rate source badge and the customs settlement in the destination currency.
+   *
+   * :param state: The export state.
+   * :param computed: The result of CustomsEngine.compute().
+   */
+  static renderFx(state, computed) {
+    const snapshot = FxRates.current;
+    const fx = state.fx;
+    const live = snapshot.source === "live";
+    const badge = h("span", { class: `badge ${live ? "ok" : "warn"}`, title: live ? fx.note : snapshot.reason || "" }, FxRates.label(snapshot));
+    if (fx.currency === "USD") {
+      $("fx-line").replaceChildren(badge, h("span", {}, " US entries settle in USD; no conversion."));
+      return;
+    }
+    const customsCents = computed.dutiesCents + computed.feesCents + computed.importVatCents;
+    $("fx-line").replaceChildren(badge,
+      h("span", { class: "mono" }, ` 1 USD = ${fx.rateFromUsd} ${fx.currency}`),
+      h("span", {}, " · duty and import VAT settle at "),
+      h("strong", { class: "mono" }, FxRates.money(customsCents, fx.currency)));
+  }
+
+  /**
+   * The FOB / CIF / DDP comparison and the trade-agreement saving.
+   *
+   * :param state: The export state.
+   */
+  static renderDecision(state) {
+    const desk = DeskView.desk;
+    const locked = state.status === "sealed";
+    const currency = FxRates.CURRENCY_BY_DESTINATION[state.destination];
+    const box = $("decision-matrix");
+    if (!state.freightQuote) {
+      box.replaceChildren(h("p", { class: "empty" }, "Attach a HarborQuote freight quote to compare FOB, CIF and DDP side by side."));
+    } else {
+      const columns = CustomsEngine.incotermMatrix(desk.filing);
+      const pick = term => {
+        if (!locked && term !== state.incoterm) {
+          DeskView.apply({ incoterm: term }, "cargo-error");
+        }
+      };
+      const cell = (column, cents, text) => h("td", { class: `num mono pickable${column.active ? " on" : ""}`, onclick: () => pick(column.incoterm) },
+        text, currency === "USD" ? null : h("span", { class: "row-sub mono" }, FxRates.money(cents, currency)));
+      const row = (label, sub, key) => h("tr", {},
+        h("th", { scope: "row" }, label, h("span", { class: "row-sub" }, sub)),
+        ...columns.map(column => cell(column, column[`${key}Cents`], column[key])));
+      box.replaceChildren(h("table", { class: "ledger matrix" },
+        h("caption", { class: "visually-hidden" }, "Exporter pays, buyer pays and total landed cost under FOB, CIF and DDP"),
+        h("thead", {}, h("tr", {},
+          h("th", { scope: "col" }, "Same cargo under"),
+          ...columns.map(column => h("th", { scope: "col", class: `num${column.active ? " on" : ""}` },
+            h("button", { type: "button", class: "matrix-pick", "aria-pressed": column.active ? "true" : "false", disabled: locked, onclick: () => pick(column.incoterm) }, column.incoterm))))),
+        h("tbody", {},
+          row("Exporter pays", "charges on your side", "exporterPays"),
+          row("Buyer pays", "on top of the invoice", "buyerPays"),
+          row("Total landed cost", "invoice + every charge", "landedCost"))));
+    }
+    const fta = CustomsEngine.ftaSavings(desk.filing);
+    const note = $("fta-savings");
+    note.classList.toggle("on", fta.applies);
+    if (!fta.applies) {
+      note.replaceChildren(fta.text);
+      return;
+    }
+    const amount = h("strong", { class: "mono" }, fta.dutySavings);
+    const localAmount = currency === "USD" ? "" : ` (${FxRates.money(fta.dutySavingsCents, currency)})`;
+    note.replaceChildren(
+      h("span", { class: "fta-label" }, fta.claimed ? "Certificate saving" : "Unclaimed saving"),
+      `Claiming ${fta.agreement} (${fta.originDocumentShort}) ${fta.claimed ? "saves" : "would save"} `,
+      amount, localAmount,
+      ` in ${fta.dutyRegion} import duties vs MFN ${fta.mfnRates.join(" / ")}`,
+      fta.vatSavingsCents > 0 ? `, plus ${fta.vatSavings} less import VAT on the lower duty.` : ".",
+      fta.claimed ? "" : " Tick the preference box to claim it.");
   }
 
   static renderFreight(state) {

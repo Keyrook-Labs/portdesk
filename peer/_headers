@@ -2,6 +2,8 @@
 # (references/bundle_and_hosting.md, "Static hosting"). bridge/ must stay frameable.
 /agent-manifest.json
   Access-Control-Allow-Origin: *
+/harborquote.hocon
+  Access-Control-Allow-Origin: *
 /harborquote.network.json
   Access-Control-Allow-Origin: *
 /links.json

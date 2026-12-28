@@ -27,7 +27,7 @@
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
-    "https://keyrook-labs.github.io"
+    "https://harborquote-peer.pages.dev"
   ],
   "peer_policy": {
     "mode": "closed",

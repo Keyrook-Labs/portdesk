@@ -3,7 +3,7 @@
 **Project name:** PortDesk & HarborQuote
 **Tagline:** Two linked Open Agentic Websites for export clearance and freight, with consent between sites, a sly_data privacy boundary and oaw-audit to prove it.
 **Repository:** https://github.com/Keyrook-Labs/portdesk (MIT)
-**Live demo:** https://keyrook-labs.github.io/portdesk/ (PortDesk) · https://keyrook-labs.github.io/portdesk/peer/ (HarborQuote)
+**Live demo (two separate HTTPS origins):** https://keyrook-labs.github.io/portdesk/ (PortDesk on GitHub Pages) ↔ https://harborquote-peer.pages.dev/ (HarborQuote on Cloudflare Pages)
 **Video:** YouTube link, under 2 minutes, recorded from `docs_dev/DEMO_SCRIPT.md`
 
 Built by **Keyrook Labs** for the Open Agentic Web Challenge.
@@ -52,7 +52,7 @@ version and total payable, and the page asks the visitor to confirm.
 ![Architecture](docs_dev/ARCHITECTURE.svg)
 
 `npm run verify` runs the official builder check (0 errors, 0 warnings), oaw-audit
-`--strict` on both sites and 42 tests.
+`--strict` on both sites and 49 tests.
 
 ## Challenges
 

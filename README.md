@@ -1,6 +1,6 @@
 # PortDesk & HarborQuote
 
-> **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Demo:** [PortDesk](https://keyrook-labs.github.io/portdesk/) · [HarborQuote Peer](https://keyrook-labs.github.io/portdesk/peer/)
+> **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/)
 
 Two linked Open Agentic Websites for a Vietnamese seafood exporter, plus **oaw-audit**, a
 conformance and privacy-boundary auditor for any Open Agentic Website.
@@ -9,6 +9,18 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
   classifies cargo by HS code, estimates duties, fees and import VAT by destination and
   Incoterm, attaches a freight quote and seals a signed pre-clearance filing
   (ECDSA P-256 over a SHA-256 manifest digest).
+  - **Destination-currency settlement.** `site/fx-rates.js` fetches the European Central
+    Bank's daily reference rates from `api.frankfurter.dev` (public, no key, 4 s timeout).
+    The Duties & landed cost ledger shows each amount in USD and in EUR, JPY, SGD or GBP,
+    with a source badge: `Live ECB rates · YYYY-MM-DD`, or `Reference fallback rates
+    (offline)` when the request fails. `get_export_state` and
+    `classify_and_calculate_duties` return the rate and its source.
+  - **Decision matrix.** Once a freight quote is attached, FOB, CIF and DDP sit side by
+    side: what the exporter pays, what the buyer pays on top of the invoice, and the total
+    landed cost. Choosing a column switches the filing's Incoterm.
+  - **Agreement saving.** The desk prices the same cargo at MFN and at the EVFTA, CPTPP,
+    ATIGA or UKVFTA rate and states the difference, such as "Claiming EVFTA (EUR.1 / REX)
+    saves $22,197.25 in EU import duties vs MFN 12% / 18%".
 - **HarborQuote** (`peer/`) is a maritime freight and Incoterms desk. It publishes ocean
   lanes, an air rate card and port congestion, and shares three read-only actions with
   any site through its action bridge.
@@ -71,7 +83,7 @@ check C11 fails a network that leaks `sly_data` downstream.
 | `tools/oaw-audit/` | The auditor and its CLI |
 | `vendor/agentify-website/` | Official skill scripts: `build_network.mjs`, `serve_site.mjs`, templates |
 | `scripts/` | `serve.mjs`, `build-networks.mjs`, `build-pages.mjs`, `verify-all.mjs` |
-| `tests/` | 42 `node --test` tests |
+| `tests/` | 49 `node --test` tests |
 | `docs/` | GitHub Pages build output (`npm run build:pages`) |
 | `docs_dev/` | Screenshots, architecture diagram, demo script, Devpost text |
 
@@ -159,7 +171,7 @@ this machine. `npm run build:pages` replaces it with the hosted https URL.
 ## Verify
 
 ```sh
-npm run verify        # official builder --check, oaw-audit --strict on both sites, 42 tests
+npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 49 tests
 npm test              # tests only
 npm run build:pages   # rebuild docs/ for GitHub Pages
 ```

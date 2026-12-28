@@ -1,5 +1,6 @@
 // PortDesk's tariff engine: HS classification, duty, fee and VAT math worked out by hand,
-// Incoterm splits, cube math and the SHA-256 implementation.
+// Incoterm splits, cube math, the SHA-256 implementation, ECB exchange rates, the
+// FOB/CIF/DDP decision matrix and the trade-agreement saving.
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
 import test from "node:test";
@@ -8,6 +9,7 @@ import { CustomsData } from "../site/customs-data.js";
 import { Digest } from "../site/digest.js";
 import { Digest as PeerDigest } from "../peer/digest.js";
 import { ClearanceDesk } from "../site/app.js";
+import { FxRates } from "../site/fx-rates.js";
 import { fixedClock, quoteFor } from "./helpers.mjs";
 
 test("sync SHA-256 matches node:crypto and Web Crypto on padding edge cases", async () => {
@@ -124,4 +126,154 @@ test("one filing ships under one temperature regime; cube math picks the equipme
   // 168 m³ and 38,400 kg: three 40′ HC by volume (68 m³ each).
   assert.deepEqual([plan.equipment, plan.count], ["40HC", 3]);
   assert.equal(plan.airChargeableKg, Math.max(38400, Math.ceil(168 * 167)));
+});
+
+// A Frankfurter /v1/latest?base=USD response, as the API returns it.
+const ECB_SAMPLE = { amount: 1.0, base: "USD", date: "2026-12-24", rates: { EUR: 0.93, GBP: 0.78278, JPY: 161.95, SGD: 1.2991 } };
+const jsonResponse = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+
+test("FX: a Frankfurter response parses into a live snapshot; a malformed one is refused", () => {
+  const parsed = FxRates.parse(ECB_SAMPLE);
+  assert.equal(parsed.ok, true);
+  assert.deepEqual(parsed.snapshot, { source: "live", date: "2026-12-24", rates: { USD: 1, EUR: 0.93, JPY: 161.95, GBP: 0.78278, SGD: 1.2991 }, reason: null });
+  assert.equal(FxRates.label(parsed.snapshot), "Live ECB rates · 2026-12-24");
+  assert.equal(FxRates.parse({ ...ECB_SAMPLE, base: "EUR" }).ok, false, "must be USD-based");
+  assert.equal(FxRates.parse({ ...ECB_SAMPLE, date: "yesterday" }).ok, false);
+  assert.match(FxRates.parse({ ...ECB_SAMPLE, rates: { EUR: 0.93, GBP: 0.78, JPY: 160 } }).reason, /SGD/);
+  assert.equal(FxRates.parse({ ...ECB_SAMPLE, rates: { ...ECB_SAMPLE.rates, JPY: -1 } }).ok, false);
+  assert.equal(FxRates.parse(null).ok, false);
+});
+
+test("FX: fetchLatest calls the public ECB endpoint and falls back, labelled, on error, HTTP failure or timeout", async () => {
+  const calls = [];
+  const live = await FxRates.fetchLatest({ fetchImpl: async (url, init) => { calls.push([url, init.signal instanceof AbortSignal]); return jsonResponse(ECB_SAMPLE); } });
+  assert.deepEqual(calls, [["https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,JPY,GBP,SGD", true]]);
+  assert.equal(live.source, "live");
+  assert.equal(live.rates.EUR, 0.93);
+
+  const offline = await FxRates.fetchLatest({ fetchImpl: async () => { throw new TypeError("Failed to fetch"); } });
+  assert.equal(offline.source, "fallback");
+  assert.equal(offline.rates, FxRates.FALLBACK.rates);
+  assert.match(offline.reason, /Failed to fetch/);
+  assert.equal(FxRates.label(offline), "Reference fallback rates (offline)", "never labelled live");
+
+  const down = await FxRates.fetchLatest({ fetchImpl: async () => jsonResponse({}, 503) });
+  assert.equal(down.source, "fallback");
+  assert.match(down.reason, /HTTP 503/);
+
+  const garbled = await FxRates.fetchLatest({ fetchImpl: async () => jsonResponse({ base: "USD", date: "2026-12-24", rates: {} }) });
+  assert.equal(garbled.source, "fallback");
+
+  let aborted = false;
+  const hang = (url, init) => new Promise((resolve, reject) => init.signal.addEventListener("abort", () => { aborted = true; reject(new Error("aborted")); }));
+  const started = Date.now();
+  const slow = await FxRates.fetchLatest({ fetchImpl: hang, timeoutMs: 30 });
+  assert.equal(slow.source, "fallback");
+  assert.match(slow.reason, /timed out after 30 ms/);
+  assert.equal(aborted, true, "the request is aborted, not left running");
+  assert.ok(Date.now() - started < 1000);
+  assert.equal(FxRates.TIMEOUT_MS, 4000);
+});
+
+test("FX: load() replaces the current snapshot and notifies listeners", async () => {
+  const before = FxRates.current;
+  assert.equal(FxRates.label(before), "Reference fallback rates (fetching live ECB…)", "pending before the first fetch");
+  const seen = [];
+  const stop = FxRates.subscribe(snapshot => seen.push(snapshot.source));
+  try {
+    await FxRates.load({ fetchImpl: async () => jsonResponse(ECB_SAMPLE) });
+    assert.equal(FxRates.current.source, "live");
+    await FxRates.load({ fetchImpl: async () => { throw new Error("offline"); } });
+    assert.equal(FxRates.label(), "Reference fallback rates (offline)");
+    assert.deepEqual(seen, ["live", "fallback"]);
+  } finally {
+    stop();
+    FxRates.current = before;
+  }
+});
+
+test("FX: conversion and formatting in USD, EUR, JPY, GBP and SGD", () => {
+  const snapshot = FxRates.parse(ECB_SAMPLE).snapshot;
+  assert.equal(FxRates.convert(2134000, "EUR", snapshot), 1984620);
+  assert.equal(FxRates.money(2134000, "EUR", snapshot), "€19,846.20 EUR");
+  assert.equal(FxRates.money(2134000, "JPY", snapshot), "¥3,456,013 JPY", "yen has no minor unit");
+  assert.equal(FxRates.money(2134000, "GBP", snapshot), "£16,704.53 GBP");
+  assert.equal(FxRates.money(2134000, "SGD", snapshot), "S$27,722.79 SGD");
+  assert.equal(FxRates.money(2134000, "USD", snapshot), "$21,340.00 USD");
+  assert.equal(FxRates.format(-505, "EUR"), "−€5.05 EUR");
+  assert.equal(FxRates.format(7, "GBP"), "£0.07 GBP");
+  assert.equal(CustomsEngine.dual(2134000, "EU", snapshot), "$21,340.00 USD · €19,846.20 EUR");
+  assert.equal(CustomsEngine.dual(2134000, "US", snapshot), "$21,340.00 USD", "US entries settle in USD only");
+  assert.deepEqual(Object.values(FxRates.CURRENCY_BY_DESTINATION), ["USD", "EUR", "JPY", "SGD", "GBP"]);
+});
+
+test("FX: the read actions expose the active rate and its source, and nothing private", () => {
+  const snapshot = FxRates.parse(ECB_SAMPLE).snapshot;
+  const result = CustomsEngine.classify("SHRIMP-1620", "EU", 100, true, snapshot);
+  assert.deepEqual([result.settlement.currency, result.settlement.rateFromUsd, result.settlement.source, result.settlement.label], ["EUR", 0.93, "live", "Live ECB rates · 2026-12-24"]);
+  // $9,800.00 × 3.4% = $333.20 → €309.88.
+  assert.equal(result.settlement.dutyOnGoodsValue, "€309.88 EUR");
+  assert.equal(CustomsEngine.classify("SHRIMP-1620", "EU", 100).settlement, undefined, "no FX without a snapshot (the bridge frame)");
+
+  const desk = new ClearanceDesk({ clock: fixedClock });
+  const before = FxRates.current;
+  FxRates.current = snapshot;
+  try {
+    const fx = desk.getExportState().fx;
+    assert.deepEqual([fx.currency, fx.rateFromUsd, fx.source, fx.date], ["EUR", 0.93, "live", "2026-12-24"]);
+    assert.match(fx.customsSettlement, /^\$[\d,]+\.\d{2} USD · €[\d,]+\.\d{2} EUR$/);
+    assert.equal(fx.exporterPays, null, "no exporter total before a freight quote");
+    assert.equal(desk.classifyAndCalculateDuties({ sku: "TUNA-LOIN-YF", destination: "JP" }).settlement.currency, "JPY");
+  } finally {
+    FxRates.current = before;
+  }
+  assert.equal(desk.getExportState().fx.source, "fallback");
+  assert.equal(desk.getExportState().fx.label.startsWith("Live"), false, "fallback is never labelled live");
+});
+
+test("decision matrix: FOB < CIF < DDP for the exporter, same goods and the same landed cost", () => {
+  const desk = new ClearanceDesk({ clock: fixedClock });
+  assert.equal(desk.getExportState().incotermComparison, null, "needs a freight quote");
+  assert.equal(desk.addOrUpdateCargo({ freightQuoteToken: quoteFor(desk).quoteToken }).ok, true);
+  const [fob, cif, ddp] = CustomsEngine.incotermMatrix(desk.filing);
+  assert.deepEqual([fob.incoterm, cif.incoterm, ddp.incoterm], ["FOB", "CIF", "DDP"]);
+  assert.ok(fob.exporterPaysCents < cif.exporterPaysCents && cif.exporterPaysCents < ddp.exporterPaysCents);
+  assert.ok(fob.buyerPaysCents > cif.buyerPaysCents && cif.buyerPaysCents > ddp.buyerPaysCents);
+  assert.equal(ddp.buyerPaysCents, 0, "under DDP the buyer pays only the invoice");
+  for (const column of [fob, cif, ddp]) {
+    assert.equal(column.goodsValueCents, fob.goodsValueCents);
+    assert.equal(column.landedCostCents, fob.landedCostCents);
+    assert.equal(column.goodsValueCents + column.exporterPaysCents + column.buyerPaysCents, column.landedCostCents);
+    const computed = CustomsEngine.compute({ ...desk.filing, incoterm: column.incoterm });
+    assert.equal(column.exporterPaysCents, computed.totalPayableCents, `${column.incoterm} matches the ledger total`);
+  }
+  const quote = desk.filing.freightQuote;
+  const computed = CustomsEngine.compute(desk.filing);
+  assert.equal(fob.exporterPaysCents, quote.originChargesCents + CustomsData.EXPORT_FILING_FEE_CENTS);
+  assert.equal(cif.exporterPaysCents - fob.exporterPaysCents, quote.mainFreightCents + computed.insuranceCents);
+  assert.deepEqual(desk.getExportState().incotermComparison.map(column => [column.incoterm, column.active]), [["FOB", false], ["CIF", true], ["DDP", false]]);
+});
+
+test("FTA saving: EVFTA vs MFN worked out by hand, plus the unclaimed and no-agreement cases", () => {
+  // 100 cartons of shrimp ($9,800) and 10 of tuna ($2,100), no freight, so CIF = goods.
+  const filing = { destination: "EU", incoterm: "CIF", claimPreference: true, freightQuote: null, lines: [{ sku: "SHRIMP-1620", quantity: 100 }, { sku: "TUNA-LOIN-YF", quantity: 10 }] };
+  const saving = CustomsEngine.ftaSavings(filing);
+  // MFN: 12% × 980,000¢ + 18% × 210,000¢ = 117,600 + 37,800. EVFTA: 3.4% × 980,000¢ = 33,320.
+  assert.equal(saving.dutySavingsCents, 117600 + 37800 - 33320);
+  assert.equal(saving.dutySavings, "$1,220.80");
+  // Import VAT is 9% (food) on CIF + duty: 9% × 122,080¢ = 10,987.2¢, rounded line by line.
+  assert.equal(saving.vatSavingsCents, 10987);
+  assert.deepEqual(saving.mfnRates, ["12%", "18%"]);
+  assert.equal(saving.text, "Claiming EVFTA (EUR.1 / REX) saves $1,220.80 in EU import duties vs MFN 12% / 18%.");
+  const unclaimed = CustomsEngine.ftaSavings({ ...filing, claimPreference: false });
+  assert.equal(unclaimed.dutySavingsCents, saving.dutySavingsCents, "the saving does not depend on the current claim");
+  assert.match(unclaimed.text, /would save \$1,220\.80 .* This filing pays MFN\./);
+  const uk = CustomsEngine.ftaSavings({ ...filing, destination: "GB", lines: [{ sku: "SHRIMP-1620", quantity: 100 }] });
+  assert.equal(uk.text, "Claiming UKVFTA (EUR.1 / origin statement) saves $842.80 in UK import duties vs MFN 12%.");
+  const us = CustomsEngine.ftaSavings({ ...filing, destination: "US" });
+  assert.equal(us.applies, false);
+  assert.match(us.text, /no trade agreement with the US/);
+  const zero = CustomsEngine.ftaSavings({ ...filing, destination: "SG" });
+  assert.deepEqual([zero.applies, zero.dutySavingsCents], [false, 0]);
+  assert.match(zero.text, /0% MFN/);
 });

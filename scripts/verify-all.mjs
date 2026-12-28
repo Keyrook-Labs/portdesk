@@ -1,7 +1,8 @@
 // One command for every check before a submission:
 //   1. the official build_network.mjs --check on both networks (0 errors, 0 warnings),
 //      with the vendored builder and, if OFFICIAL_SKILL_DIR is set, a fresh checkout's;
-//   2. oaw-audit --strict on site/ and peer/ (every check PASS);
+//   2. oaw-audit --strict on site/ and peer/, and on docs/ and docs/peer/ when built
+//      (every check PASS);
 //   3. the vendored skill files are byte-identical to OFFICIAL_SKILL_DIR, when set;
 //   4. node --test on tests/.
 // Usage: [OFFICIAL_SKILL_DIR=<agentic-web>/skills/agentify-website] node scripts/verify-all.mjs
@@ -19,6 +20,12 @@ if (official && existsSync(official)) {
 }
 steps.push(["oaw-audit site/", ["tools/oaw-audit/cli.mjs", "site", "--strict"]]);
 steps.push(["oaw-audit peer/", ["tools/oaw-audit/cli.mjs", "peer", "--strict"]]);
+// The GitHub Pages build (npm run build:pages), when it is present.
+for (const folder of ["docs", "docs/peer"]) {
+  if (existsSync(path.join(ROOT, folder, "agent-manifest.json"))) {
+    steps.push([`oaw-audit ${folder}/`, ["tools/oaw-audit/cli.mjs", folder, "--strict"]]);
+  }
+}
 steps.push(["node --test", ["--test", "tests/*.test.mjs"]]);
 
 let failed = 0;

@@ -6,6 +6,7 @@ import { CustomsData } from "./customs-data.js";
 import { CustomsEngine } from "./customs-engine.js";
 import { CustomsSeal } from "./seal.js";
 import { Digest } from "./digest.js";
+import { FxRates } from "./fx-rates.js";
 
 /**
  * Browser-local private values, kept out of every action result.
@@ -263,6 +264,9 @@ export class ClearanceDesk {
       shipment: profile.ok ? { grossKg: profile.grossKg, volumeM3: profile.volumeM3, cargoClass: profile.cargoClass, cubeEstimate: CustomsEngine.cubePlan(profile) } : { problem: profile.reason },
       freightQuote: quote ? this.publicQuote(quote) : null,
       harborquoteRequest: request.ok ? request.requestText : null,
+      fx: this.fxState(),
+      incotermComparison: quote ? CustomsEngine.incotermMatrix(this.filing).map(({ incoterm, active, exporterPays, buyerPays, landedCost }) => ({ incoterm, active, exporterPays, buyerPays, landedCost })) : null,
+      ftaSavings: (({ agreement, claimed, dutySavings, vatSavings, mfnRates, text }) => ({ agreement, claimed, dutySavings: dutySavings || null, vatSavings: vatSavings || null, mfnRates, text }))(CustomsEngine.ftaSavings(this.filing)),
       documents: this.documents().map(doc => ({ id: doc.id, title: doc.title, onFile: doc.onFile })),
       catalog: CustomsData.SKUS.map(sku => ({ sku: sku.id, name: sku.name, sector: CustomsData.SECTORS[sku.sector], hsCode: CustomsEngine.hsDotted(sku.hs), unit: sku.unit, unitPrice: CustomsEngine.usd(sku.unitPriceCents), temperature: sku.regime })),
       seal: this.sealed ? { filingId: this.sealed.certificate.filingId, manifestDigest: this.sealed.certificate.manifestDigest, signedAt: this.sealed.certificate.signedAt, totalPayable: this.sealed.manifest.totals.totalPayable } : null,
@@ -272,6 +276,30 @@ export class ClearanceDesk {
         harborquotePage: this.partnerPage(),
         cannotDo: "PortDesk cannot submit to a customs authority, pay duties, book freight, issue certificates of origin or phytosanitary certificates, or change a sealed filing.",
       },
+    };
+  }
+
+  /**
+   * The destination-currency view of the filing: the active rate, its source, and the
+   * customs settlement in USD and the destination currency. Public data only.
+   *
+   * :return: Plain JSON.
+   */
+  fxState() {
+    const computed = CustomsEngine.compute(this.filing);
+    const settlement = CustomsEngine.settlement(computed, this.filing.destination, FxRates.current);
+    return {
+      currency: settlement.currency,
+      rateFromUsd: settlement.rateFromUsd,
+      source: settlement.source,
+      label: settlement.label,
+      date: settlement.date,
+      provider: settlement.provider,
+      note: settlement.note,
+      importDuties: settlement.importDuties,
+      importVat: settlement.importVat,
+      customsSettlement: settlement.customsSettlement,
+      exporterPays: this.filing.freightQuote ? settlement.totalPayable : null,
     };
   }
 
@@ -313,7 +341,7 @@ export class ClearanceDesk {
   classifyAndCalculateDuties(args) {
     const destination = args.destination || this.filing.destination;
     const quantity = args.quantity === undefined ? 1 : args.quantity;
-    return CustomsEngine.classify(args.sku, destination, quantity, args.claimPreference !== false);
+    return CustomsEngine.classify(args.sku, destination, quantity, args.claimPreference !== false, FxRates.current);
   }
 
   /**

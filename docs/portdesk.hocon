@@ -36,7 +36,7 @@
     # The name the consent card shows for the partner network, keyed by the exact URL in
     # the front agent's "tools". Written by scripts/build-pages.mjs for the hosted site.
     "link_labels": {
-        "https://keyrook-labs.github.io/portdesk/peer/harborquote": "HarborQuote Freight Desk"
+        "https://harborquote-peer.pages.dev/harborquote": "HarborQuote Freight Desk"
     },
 
     "commondefs": {
@@ -99,7 +99,7 @@ Do not ask the visitor to confirm an irreversible action, in chat or with a conf
 You are the assistant on the {site_name} website, an export clearance desk. You help exporters with HS classification, duty, fee and import VAT estimates by destination and Incoterm, the bill-of-lading cargo manifest, the compliance documents checklist, freight quotes and sealing a signed pre-clearance filing.
 {grounding_rules}
 How to work:
-- For freight, ask portdesk_peer_harborquote with the harborquoteRequest text from the state. Then attach its quoteToken to the filing, copied exactly.
+- For freight, ask harborquote with the harborquoteRequest text from the state. Then attach its quoteToken to the filing, copied exactly.
 - To seal, ask customs_sealing_officer at once with the declarant's full name and, only if the visitor accepted a margin warning, say so. Pass on its filing ID or its reason.
 - Documents on file and private ledger values are set by the visitor on the page only.
 {partner_rules}
@@ -118,7 +118,7 @@ How to work:
                 "website_add_or_update_cargo",
                 "website_preview_clearance_filing",
                 "customs_sealing_officer",
-                "https://keyrook-labs.github.io/portdesk/peer/harborquote"
+                "https://harborquote-peer.pages.dev/harborquote"
             ]
         },
         {

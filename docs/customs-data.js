@@ -71,11 +71,11 @@ export class CustomsData {
    * agreement Vietnam-origin goods can claim, its origin document, import VAT and fees.
    */
   static DESTINATIONS = {
-    US: { name: "United States", port: "USLAX", portName: "Los Angeles", airport: "LAX", basis: "FOB", fta: null, originDoc: null, vatStandard: 0, vatFood: 0, vatName: "none (no federal VAT)", fees: "us" },
-    EU: { name: "European Union (Netherlands)", port: "NLRTM", portName: "Rotterdam", airport: "AMS", basis: "CIF", fta: "EVFTA", originDoc: "REX origin statement or EUR.1 (EVFTA)", vatStandard: 21, vatFood: 9, vatName: "Dutch import VAT", fees: null },
-    JP: { name: "Japan", port: "JPTYO", portName: "Tokyo", airport: "NRT", basis: "CIF", fta: "CPTPP", originDoc: "CPTPP certification of origin", vatStandard: 10, vatFood: 8, vatName: "Japanese consumption tax", fees: null },
-    SG: { name: "Singapore", port: "SGSIN", portName: "Singapore", airport: "SIN", basis: "CIF", fta: "ATIGA", originDoc: "ATIGA Form D", vatStandard: 9, vatFood: 9, vatName: "Singapore import GST", fees: null },
-    GB: { name: "United Kingdom", port: "GBFXT", portName: "Felixstowe", airport: "LHR", basis: "CIF", fta: "UKVFTA", originDoc: "UK origin statement or EUR.1 (UKVFTA)", vatStandard: 20, vatFood: 0, vatName: "UK import VAT", fees: null },
+    US: { name: "United States", port: "USLAX", portName: "Los Angeles", airport: "LAX", basis: "FOB", fta: null, originDoc: null, originDocShort: null, dutyRegion: "US", vatStandard: 0, vatFood: 0, vatName: "none (no federal VAT)", fees: "us" },
+    EU: { name: "European Union (Netherlands)", port: "NLRTM", portName: "Rotterdam", airport: "AMS", basis: "CIF", fta: "EVFTA", originDoc: "REX origin statement or EUR.1 (EVFTA)", originDocShort: "EUR.1 / REX", dutyRegion: "EU", vatStandard: 21, vatFood: 9, vatName: "Dutch import VAT", fees: null },
+    JP: { name: "Japan", port: "JPTYO", portName: "Tokyo", airport: "NRT", basis: "CIF", fta: "CPTPP", originDoc: "CPTPP certification of origin", originDocShort: "CPTPP certification", dutyRegion: "Japanese", vatStandard: 10, vatFood: 8, vatName: "Japanese consumption tax", fees: null },
+    SG: { name: "Singapore", port: "SGSIN", portName: "Singapore", airport: "SIN", basis: "CIF", fta: "ATIGA", originDoc: "ATIGA Form D", originDocShort: "Form D", dutyRegion: "Singapore", vatStandard: 9, vatFood: 9, vatName: "Singapore import GST", fees: null },
+    GB: { name: "United Kingdom", port: "GBFXT", portName: "Felixstowe", airport: "LHR", basis: "CIF", fta: "UKVFTA", originDoc: "UK origin statement or EUR.1 (UKVFTA)", originDocShort: "EUR.1 / origin statement", dutyRegion: "UK", vatStandard: 20, vatFood: 0, vatName: "UK import VAT", fees: null },
   };
 
   /**
