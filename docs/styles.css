@@ -63,7 +63,25 @@ p { margin: 0 0 8px; }
 .wordmark { display: flex; align-items: center; gap: 14px; }
 .mark { width: 40px; height: 40px; color: var(--ink); }
 .brand { font: 600 30px/1 var(--serif); margin: 0; letter-spacing: -0.01em; }
+.brand-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .tagline { margin: 4px 0 0; color: var(--ink-2); font-size: 13px; letter-spacing: 0.01em; }
+/* Publisher attestation pill: emerald only after this browser has verified it. */
+.attest-pill {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  font: 600 11px/1 var(--sans); letter-spacing: 0.02em; text-decoration: none;
+  padding: 4px 9px 4px 4px; border-radius: 999px;
+  border: 1px solid var(--rule-strong); color: var(--ink-3); background: var(--card);
+}
+.attest-pill::before {
+  content: "…"; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--ink-3); color: #fff; font: 700 9px/1 var(--sans);
+}
+.attest-pill[data-state="verified"] { border-color: var(--emerald); color: var(--emerald); background: var(--wash-emerald); }
+.attest-pill[data-state="verified"]::before { content: "✓"; background: var(--emerald); }
+.attest-pill[data-state="failed"] { border-color: var(--crimson); color: var(--crimson); background: var(--wash-crimson); }
+.attest-pill[data-state="failed"]::before { content: "✕"; background: var(--crimson); }
+.attest-pill[data-state="other-origin"], .attest-pill[data-state="unchecked"] { border-color: var(--ochre); color: var(--ochre); background: var(--wash-ochre); }
+.attest-pill[data-state="other-origin"]::before, .attest-pill[data-state="unchecked"]::before { content: "!"; background: var(--ochre); }
 .filing-meta { display: grid; grid-template-columns: repeat(4, auto); gap: 2px 22px; margin: 0; }
 .filing-meta dt { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--ink-3); }
 .filing-meta dd { margin: 0; font-size: 13px; grid-row: 2; }
@@ -311,7 +329,27 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .route-strip[data-stage="sealed"] .route-stage { color: var(--crimson); font-weight: 600; }
 
 /* Form PD-1's double-ruled header ---------------------------------------------------- */
-.sheet .form-head { border: 3px double var(--ink); border-radius: 2px; padding: 8px 14px 10px; margin-bottom: 12px; }
+.sheet .form-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; border: 3px double var(--ink); border-radius: 2px; padding: 8px 10px 8px 14px; margin-bottom: 12px; }
+
+/* One-click export lanes: small ledger tabs, the pressed one inked in. */
+.corridors { flex: 0 1 484px; min-width: 0; }
+.corridor-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.corridor {
+  display: grid; justify-items: start; align-content: center; gap: 2px; min-width: 0; padding: 4px 8px 5px; cursor: pointer;
+  text-align: left; font: 600 11.5px/1.25 var(--sans); color: var(--ink);
+  background: var(--card); border: 1px solid var(--rule-strong); border-radius: 2px;
+}
+.corridor:hover { border-color: var(--ink); }
+.corridor-terms { font: 500 10px/1.2 var(--mono); color: var(--ink-3); }
+.corridor[data-corridor="tight-margin"] { border-style: dashed; }
+.corridor[data-corridor="tight-margin"] .corridor-terms { color: var(--ochre); }
+.corridor[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #FFFDF8; }
+.corridor[aria-pressed="true"] .corridor-terms { color: #CFC8B8; }
+.corridor[data-corridor="tight-margin"][aria-pressed="true"] .corridor-terms { color: #F2C98A; }
+.corridor:disabled { cursor: default; opacity: 0.55; }
+.corridor:disabled:hover { border-color: var(--rule-strong); }
+.corridor[aria-pressed="true"]:disabled:hover { border-color: var(--ink); }
+.corridor-locked { margin: 4px 0 0; font-size: 11px; color: var(--ink-3); }
 
 /* The four-step clearance journey, boxed like the fields of a bill of lading -------- */
 .journey { margin-bottom: 12px; }
@@ -396,7 +434,8 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .fw-wall path { fill: none; }
 .fw-badge { display: inline-block; white-space: nowrap; font: 600 11.5px/1 var(--sans); padding: 4px 8px; border-radius: 10px; border: 1px solid var(--rule-strong); color: var(--ink-3); background: var(--card); }
 .fw-badge.ok { color: var(--teal); border-color: var(--teal); }
-.fw-badge.bad { color: var(--crimson); border-color: var(--crimson); }
+.fw-badge.warn { color: var(--ochre); border-color: var(--ochre); background: var(--wash-ochre); }
+.fw-when { display: block; margin-top: 3px; font-size: 11px; color: var(--ink-2); }
 .fw-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 11px; }
 .fw-actions .fine { margin: 0; }
 
@@ -594,6 +633,7 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
   .journey ol { grid-template-columns: 1fr 1fr; }
   .journey li:nth-child(3) { border-left: 0; }
   .journey li:nth-child(n+3) { border-top: 1px solid var(--rule); }
+  .corridor-list { grid-template-columns: 1fr; }
   .gauge { grid-template-columns: 56px minmax(0, 1fr); }
   .gauge-value { grid-column: 2; text-align: left; }
   .route-strip { grid-template-columns: 1fr; }
@@ -612,7 +652,7 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
   body { font-size: 10.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .protocol-bar, .sections, .replay-strip, .assistant, dialog, #freight, #ledger, #decision,
   #add-line-form, #seal-form, #preview-box, #cert-check, .seal-band .row, .proofs, #stamp-box .row,
-  #stamp-box .verify-result, .colophon p:last-child, .icon-button, .route-strip, .journey, .step-cue { display: none !important; }
+  #stamp-box .verify-result, .colophon p:last-child, .icon-button, .route-strip, .journey, .step-cue, .corridors, .attest-pill { display: none !important; }
   input, select, .segmented, .segmented label, .load-strip, .bl-grid, .fw-grid { box-shadow: none !important; }
   .journey-flash { animation: none; }
   .print-only { display: block; }

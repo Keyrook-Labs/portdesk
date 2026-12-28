@@ -11,14 +11,16 @@
 //   PAGES_BASE=https://<user>.github.io/<repo>/ node scripts/build-pages.mjs
 //   HARBORQUOTE_URL=https://harborquote.pages.dev/harborquote node scripts/build-pages.mjs
 // The build rewrites the partner URL in docs/portdesk.hocon, its link label, the "How to
-// work" tool name and allowed_peers, then rebuilds both networks with the official builder
-// and audits both folders. site/ and peer/ are not changed.
+// work" tool name and allowed_peers, then rebuilds both networks with the official builder,
+// signs each folder's publisher attestation for the addresses it is served from, and audits
+// both folders. site/ and peer/ only get a new attestation.json when their files changed.
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseExternalAgent } from "../site/runtime/kernel.js";
 import { safeName } from "../site/runtime/runner.js";
 import { buildOne } from "./build-networks.mjs";
+import { PUBLISHED, readAttestation, signAndReport, signSources } from "./sign-attestations.mjs";
 import { Auditor } from "../tools/oaw-audit/auditor.mjs";
 import { DirSource } from "../tools/oaw-audit/cli.mjs";
 
@@ -36,6 +38,9 @@ if (partnerUrl.protocol !== "https:") {
 const toolName = safeName(parseExternalAgent(partner, partnerUrl.origin).agentName);
 
 const skip = source => !/(^|\/)\.DS_Store$/.test(source);
+await signSources();
+// The last build's attestations: kept as they are if this build writes the same files.
+const lastAttestation = { docs: await readAttestation(DOCS), peer: await readAttestation(path.join(DOCS, "peer")) };
 await rm(DOCS, { recursive: true, force: true });
 await mkdir(DOCS, { recursive: true });
 await cp(path.join(ROOT, "site"), DOCS, { recursive: true, filter: skip });
@@ -69,6 +74,11 @@ for (const network of [{ hocon: "docs/portdesk.hocon", manifest: "docs/agent-man
     failed = true;
   }
 }
+// docs/peer/ is HarborQuote itself, served under PortDesk's Pages site, at the partner
+// address and at HarborQuote's own published origin.
+const pagesFolder = new URL("./", pagesBase.href.endsWith("/") ? pagesBase : `${pagesBase.href}/`).href;
+await signAndReport({ dir: DOCS, network: "portdesk", sites: [pagesFolder], previous: lastAttestation.docs });
+await signAndReport({ dir: path.join(DOCS, "peer"), network: "harborquote", sites: [...new Set([PUBLISHED.harborquote, partnerFolder, new URL("peer/", pagesFolder).href])], previous: lastAttestation.peer });
 for (const folder of [DOCS, path.join(DOCS, "peer")]) {
   const report = await Auditor.audit(new DirSource(folder));
   console.log(`oaw-audit ${path.relative(ROOT, folder)}: ${report.summary.status} ${report.summary.score}/100`);

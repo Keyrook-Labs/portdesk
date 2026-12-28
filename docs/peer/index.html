@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="styles.css">
     <script type="module" src="app.js"></script>
     <script type="module" src="site.js"></script>
+    <script type="module" src="attestation.js"></script>
   </head>
   <body>
     <div class="protocol-bar">
@@ -20,7 +21,10 @@
       <div class="wordmark">
         <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 6v28 M8 20h24 M12 27c4 4 12 4 16 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <div>
-          <p class="brand">HarborQuote</p>
+          <div class="brand-line">
+            <p class="brand">HarborQuote</p>
+            <a id="publisher-pill" class="attest-pill" href="attestation.json" hidden></a>
+          </div>
           <p class="tagline">Maritime Freight &amp; Incoterms Desk · tariff sheet <span id="sheet-id" class="mono"></span></p>
         </div>
       </div>

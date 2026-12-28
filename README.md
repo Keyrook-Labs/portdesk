@@ -9,6 +9,15 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
   classifies cargo by HS code, estimates duties, fees and import VAT by destination and
   Incoterm, attaches a freight quote and seals a signed pre-clearance filing
   (ECDSA P-256 over a SHA-256 manifest digest).
+  - **Four export lanes, one click each.** Form PD-1 loads seafood to Rotterdam (EVFTA,
+    € EUR, one 40′ reefer), tuna and squid to Tokyo (CPTPP, ¥ JPY, 9-day sailing), prawns
+    to Felixstowe (UKVFTA, £ GBP, 33 days, split across two reefers) or a thin-margin
+    squid order to Los Angeles under DDP (USD). That last lane is a stress test: the
+    private margin check turns to an amber **Below floor**, while the privacy card shows
+    that HarborQuote gets six cargo fields and the model only “warn”.
+  - **Four-step clearance journey and container load gauge.** Cargo & HS → Freight Quote →
+    Compliance Docs → Cryptographic Seal, with payload and cube against one box and a
+    split alert when the cargo needs another.
   - **Destination-currency settlement.** `site/fx-rates.js` fetches the European Central
     Bank's daily reference rates from `api.frankfurter.dev` (public, no key, 4 s timeout).
     The Duties & landed cost ledger shows each amount in USD and in EUR, JPY, SGD or GBP,
@@ -22,8 +31,12 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
     ATIGA or UKVFTA rate and states the difference, such as "Claiming EVFTA (EUR.1 / REX)
     saves $22,197.25 in EU import duties vs MFN 12% / 18%".
 - **HarborQuote** (`peer/`) is a maritime freight and Incoterms desk. It publishes ocean
-  lanes, an air rate card and port congestion, and shares three read-only actions with
-  any site through its action bridge.
+  lanes, an air rate card and port congestion, draws each quote as a voyage schedule
+  (cutoff, transit, congestion buffer, availability), and shares three read-only actions
+  with any site through its action bridge.
+- **Publisher attestation.** Both sites sign their agent files with ECDSA P-256. A header
+  pill verifies the signature in your browser, and BeaconGrid's prober scores both hosted
+  builds 100/100 **Attested** ([details](#publisher-attestation)).
 - **oaw-audit** (`tools/oaw-audit/`) runs 12 checks against the Open Agentic Website MVP
   profile 0.3 on a local folder or a live URL. PortDesk also runs it in the browser from
   its **Spec Auditor** drawer, with one-click chips for PortDesk, HarborQuote
@@ -35,7 +48,7 @@ the visitor's own LLM key. Both sites are static files with no backend.
 
 | PortDesk (`http://localhost:8080/`) | HarborQuote (`http://localhost:8081/`) |
 | --- | --- |
-| ![PortDesk Form PD-1 with the four-step clearance journey, verified HarborQuote quote and 40′ reefer load gauge](docs_dev/screenshot-portdesk.png) | ![HarborQuote voyage schedule strip, clickable ocean lanes and live quote card](docs_dev/screenshot-harborquote.png) |
+| ![PortDesk with the publisher-attested pill, four export-lane presets, the stress-test lane selected, the four-step journey and the privacy card showing Below floor](docs_dev/screenshot-portdesk.png) | ![HarborQuote with the publisher-attested pill, voyage schedule strip, clickable ocean lanes and live quote card](docs_dev/screenshot-harborquote.png) |
 
 After the recorded replay: HarborQuote's quote is attached, the filing is sealed with
 ECDSA P-256, and the seal is stamped on Form PD-1. **Verify signature** recomputes the
@@ -81,6 +94,23 @@ or `Below floor`). The private margin check returns its figures only in `sly_dat
 `to_upstream`, with no `to_downstream` rule, so they never reach HarborQuote. oaw-audit
 check C11 fails a network that leaks `sly_data` downstream.
 
+## Publisher attestation
+
+Each site publishes `attestation.json` in the `agentify-dom/attestation/v1` format: the
+publisher's public key (JWK), the SHA-256 of its agent files (manifest, network and HOCON
+source, discovery files, site actions, the bridge and every module the bridge runs), the
+addresses it is served from, and an ECDSA P-256 signature over the canonical JSON.
+
+- The header pill turns emerald, **Publisher attested · ECDSA P-256**, only after your
+  browser has checked the signature, the key fingerprint, the origin and every file. A
+  changed file or forged field shows **Attestation failed**.
+- [BeaconGrid](https://keyrook-labs.github.io/beacongrid/) reads the same file from
+  another origin, checks it and scores both hosted builds **100/100 Attested**.
+- `npm run sign` signs `site/` and `peer/`; `npm run build:networks` and
+  `npm run build:pages` sign as well. An unchanged set of files keeps its signature.
+- The private keys are in `.keys/` (git-ignored, never published). Keep that folder to
+  keep the same publisher identity: without it, the next signature uses a new key.
+
 ### Repository layout
 
 | Path | What it is |
@@ -90,8 +120,9 @@ check C11 fails a network that leaks `sly_data` downstream.
 | `site/runtime/`, `peer/runtime/` | Official browser runtime from the agentify-website skill, unmodified (C04 checks it) |
 | `tools/oaw-audit/` | The auditor and its CLI |
 | `vendor/agentify-website/` | Official skill scripts: `build_network.mjs`, `serve_site.mjs`, templates |
-| `scripts/` | `serve.mjs`, `build-networks.mjs`, `build-pages.mjs`, `verify-all.mjs` |
-| `tests/` | 63 `node --test` tests |
+| `scripts/` | `serve.mjs`, `build-networks.mjs`, `build-pages.mjs`, `sign-attestations.mjs`, `verify-all.mjs` |
+| `site/attestation.js`, `peer/attestation.js` | The pill's in-browser check (identical files) |
+| `tests/` | 77 `node --test` tests |
 | `docs/` | GitHub Pages build output (`npm run build:pages`) |
 | `docs_dev/` | Screenshots, architecture diagram, demo script, Devpost text |
 
@@ -166,7 +197,7 @@ Both sites pass every check: `PASS · score 100/100 · 12 pass, 0 warn, 0 fail`.
 | C05 | Action bridge integrity | PASS | PASS |
 | C06 | `callerOrigins` scope on shared actions | PASS | PASS |
 | C07 | Irreversible action pre-check and version/amount guard | PASS | PASS |
-| C08 | Anti-patterns: demo mode, placeholders, hardcoded secrets | PASS | PASS |
+| C08 | Anti-patterns: demo mode, placeholders, hardcoded secrets and private keys (PEM or JWK) | PASS | PASS |
 | C09 | Partner links and consent-card labels | PASS | PASS |
 | C10 | Grounding rules and sample-query parity | PASS | PASS |
 | C11 | `sly_data` privacy boundary | PASS | PASS |
@@ -179,8 +210,9 @@ this machine. `npm run build:pages` replaces it with the hosted https URL.
 ## Verify
 
 ```sh
-npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 63 tests
-npm test              # tests only
+npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 77 tests
+npm test              # tests only, including every attestation's digests and signature
+npm run sign          # re-sign site/ and peer/ after editing an attested file
 npm run build:pages   # rebuild docs/ for GitHub Pages
 ```
 
@@ -195,10 +227,21 @@ PAGES_BASE=https://<user>.github.io/<repo>/ npm run build:pages
 
 The build writes `docs/` (PortDesk), `docs/peer/` (HarborQuote) and `docs/.nojekyll`,
 points PortDesk at the hosted HarborQuote, rebuilds both networks with the official
-builder and audits both folders. Publish with GitHub Pages ("Deploy from a branch",
-folder `/docs`). To host HarborQuote on another origin, set
+builder, signs both attestations and audits both folders. Publish with GitHub Pages
+("Deploy from a branch", folder `/docs`). To host HarborQuote on another origin, set
 `HARBORQUOTE_URL=https://<host>/harborquote`. `_headers` covers Netlify and Cloudflare
 Pages.
+
+The live demo is built with:
+
+```sh
+PAGES_BASE=https://keyrook-labs.github.io/portdesk/ \
+HARBORQUOTE_URL=https://harborquote-peer.pages.dev/harborquote npm run build:pages
+```
+
+Then deploy `docs/peer/` to the `harborquote-peer` Cloudflare Pages project as well, so
+its attestation matches its files. `docs/peer/404.html` stops Cloudflare Pages from
+answering a missing file with the home page.
 
 ## Disclaimer
 

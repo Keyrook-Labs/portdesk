@@ -12,6 +12,25 @@
   Access-Control-Allow-Origin: *
 /.well-known/nsdeploy-agent.json
   Access-Control-Allow-Origin: *
+# The publisher attestation and the files it lists, readable by other sites' probers.
+/attestation.json
+  Access-Control-Allow-Origin: *
+/portdesk.hocon
+  Access-Control-Allow-Origin: *
+/site-actions.js
+  Access-Control-Allow-Origin: *
+/bridge/agent-manifest.json
+  Access-Control-Allow-Origin: *
+/bridge/bridge-actions.js
+  Access-Control-Allow-Origin: *
+/customs-data.js
+  Access-Control-Allow-Origin: *
+/customs-engine.js
+  Access-Control-Allow-Origin: *
+/digest.js
+  Access-Control-Allow-Origin: *
+/fx-rates.js
+  Access-Control-Allow-Origin: *
 /runtime/sandbox-worker.js
   Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'
 /peer/agent-manifest.json
@@ -27,6 +46,22 @@
 /peer/.well-known/nsdeploy.json
   Access-Control-Allow-Origin: *
 /peer/.well-known/nsdeploy-agent.json
+  Access-Control-Allow-Origin: *
+/peer/attestation.json
+  Access-Control-Allow-Origin: *
+/peer/site-actions.js
+  Access-Control-Allow-Origin: *
+/peer/bridge/agent-manifest.json
+  Access-Control-Allow-Origin: *
+/peer/bridge/bridge-actions.js
+  Access-Control-Allow-Origin: *
+/peer/freight-engine.js
+  Access-Control-Allow-Origin: *
+/peer/quote-actions.js
+  Access-Control-Allow-Origin: *
+/peer/quote-desk.js
+  Access-Control-Allow-Origin: *
+/peer/digest.js
   Access-Control-Allow-Origin: *
 /peer/runtime/sandbox-worker.js
   Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'

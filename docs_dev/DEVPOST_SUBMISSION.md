@@ -1,7 +1,7 @@
 # Devpost submission (paste-ready)
 
 **Project name:** PortDesk & HarborQuote
-**Tagline:** Two linked Open Agentic Websites for export clearance and freight, with consent between sites, a sly_data privacy boundary and oaw-audit to prove it.
+**Tagline:** Two linked, publisher-attested Open Agentic Websites for export clearance and freight, with consent between sites, a sly_data privacy boundary and oaw-audit to prove it.
 **Repository:** https://github.com/Keyrook-Labs/portdesk (MIT)
 **Live demo (two separate HTTPS origins):** https://keyrook-labs.github.io/portdesk/ (PortDesk on GitHub Pages) ↔ https://harborquote-peer.pages.dev/ (HarborQuote on Cloudflare Pages)
 **Video:** YouTube link, under 2 minutes, recorded from `docs_dev/DEMO_SCRIPT.md`
@@ -26,8 +26,20 @@ leaking the exporter's data, and only if someone can check that it really works 
   certificate (no private ledger values) and prints as Form PD-1 on A4. Anyone can check
   such a file in PortDesk's Seal card, which re-hashes the manifest and runs
   `crypto.subtle.verify` locally.
+- **A four-step clearance journey** (Cargo & HS → Freight Quote → Compliance Docs →
+  Cryptographic Seal) and a **container load gauge** for payload and cube, with a split
+  alert when the cargo needs a second box.
+- **Live ECB exchange rates.** Duties and landed cost also show in EUR, JPY, GBP or SGD at
+  the European Central Bank's latest reference rate, with a labelled offline fallback.
+- **Four Vietnamese export lanes in one click:** seafood to Rotterdam (EVFTA, €), tuna and
+  squid to Tokyo (CPTPP, ¥), prawns to Felixstowe (UKVFTA, £, two reefers) and a
+  thin-margin stress test to Los Angeles that turns the private margin check amber.
 - **HarborQuote** is a maritime freight desk: ocean lanes, an air rate card and port
-  congestion, with three read-only actions shared with any site through its action bridge.
+  congestion, each quote drawn as a voyage schedule, with three read-only actions shared
+  with any site through its action bridge.
+- **Publisher attestation.** Both sites sign their agent files (ECDSA P-256 over SHA-256
+  digests). A header pill verifies it in the visitor's browser, and BeaconGrid's prober
+  scores both hosted sites 100/100 Attested.
 - **Site to site.** PortDesk's agent asks HarborQuote's network for a quote. The visitor
   sees a consent card first. HarborQuote's answer carries a quote token that PortDesk
   re-checks before attaching it.
@@ -55,8 +67,11 @@ version and total payable, and the page asks the visitor to confirm.
 
 ![Architecture](docs_dev/ARCHITECTURE.svg)
 
-`npm run verify` runs the official builder check (0 errors, 0 warnings), oaw-audit
-`--strict` on both sites and their Pages builds, and 63 tests.
+Each site's `attestation.json` (`agentify-dom/attestation/v1`) lists the SHA-256 of the
+manifest, network, discovery files, site actions, the bridge and every module the bridge
+runs, signed with a publisher key that never leaves the build machine. `npm run verify`
+runs the official builder check (0 errors, 0 warnings), oaw-audit `--strict` on both sites
+and their Pages builds, and 77 tests, including every attestation's digests and signature.
 
 ## Challenges
 
@@ -72,6 +87,8 @@ version and total payable, and the page asks the visitor to confirm.
 ## Accomplishments
 
 - Two sites that call each other with consent, through a bridge that shares reads only.
+- Publisher attestation on both sites, checked in the browser and by BeaconGrid from
+  another origin.
 - An irreversible seal guarded by version, amount and a human confirmation.
 - A conformance tool other teams can run on their own sites today.
 
@@ -105,7 +122,7 @@ OpenAI, Anthropic, GitHub Pages.
 
 **oaw-audit — Open Agentic Web MVP Profile 0.3 Conformance & Privacy-Boundary Auditor (MIT, zero dependencies)**
 
-oaw-audit checks any Open Agentic Website (local folder or live CORS-enabled URL) against MVP profile 0.3 and reports PASS, WARN or FAIL with a score out of 100. Its 12 checks cover the agent manifest (C01), the resolved network file (C02), `.well-known` discovery and `agent-mcp.json` parity (C03), an unmodified official runtime (C04), action bridge integrity (C05), callerOrigins scope on shared actions (C06), guards on irreversible actions (C07), demo modes, placeholders and hardcoded secrets (C08), partner links and consent labels (C09), grounding rules and sample-query parity (C10), the sly_data privacy boundary (C11) and hosting headers (C12).
+oaw-audit checks any Open Agentic Website (local folder or live CORS-enabled URL) against MVP profile 0.3 and reports PASS, WARN or FAIL with a score out of 100. Its 12 checks cover the agent manifest (C01), the resolved network file (C02), `.well-known` discovery and `agent-mcp.json` parity (C03), an unmodified official runtime (C04), action bridge integrity (C05), callerOrigins scope on shared actions (C06), guards on irreversible actions (C07), demo modes, placeholders, hardcoded secrets and private keys, PEM or JWK (C08), partner links and consent labels (C09), grounding rules and sample-query parity (C10), the sly_data privacy boundary (C11) and hosting headers (C12).
 
 CLI usage (Node.js 22+, zero dependencies):
 ```sh

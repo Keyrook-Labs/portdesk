@@ -83,6 +83,7 @@ export class DeskView {
    */
   static mount(desk) {
     DeskView.desk = desk;
+    DeskView.buildCorridors();
     DeskView.buildJourney();
     DeskView.buildLoad();
     $("add-sku").replaceChildren(...CustomsData.SKUS.map(sku => h("option", { value: sku.id }, `${sku.id} — ${sku.name}`)));
@@ -115,6 +116,7 @@ export class DeskView {
     const desk = DeskView.desk;
     const state = desk.getExportState();
     DeskView.renderMeta(state);
+    DeskView.renderCorridors(state);
     DeskView.renderRoute(state);
     DeskView.renderFields(state);
     DeskView.renderCargo(state);
@@ -132,6 +134,48 @@ export class DeskView {
     }
     DeskView.wasSealed = sealed;
     DeskView.renderStepCue();
+  }
+
+  /**
+   * The four export-lane presets in Form PD-1's head, built once.
+   */
+  static buildCorridors() {
+    $("corridor-list").replaceChildren(...CustomsData.CORRIDORS.map(lane => h("button", { type: "button", class: "corridor", "data-corridor": lane.id, "aria-pressed": "false", title: lane.summary, onclick: () => DeskView.loadCorridor(lane.id) },
+      h("span", { class: "corridor-name" }, lane.name),
+      h("span", { class: "corridor-terms" }, `(${lane.terms})`))));
+    $("corridor-new").addEventListener("click", () => DeskView.desk.startNewFiling());
+  }
+
+  /**
+   * Press the lane the filing matches. A sealed filing is locked, like its other fields.
+   *
+   * :param state: The export state.
+   */
+  static renderCorridors(state) {
+    const active = DeskView.desk.activeCorridor();
+    const locked = state.status === "sealed";
+    for (const button of $("corridor-list").querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(button.dataset.corridor === active));
+      button.disabled = locked;
+    }
+    $("corridor-locked").hidden = !locked;
+  }
+
+  /**
+   * Replace the draft with an export lane and clear what belonged to the old draft.
+   *
+   * :param id: A corridor id.
+   */
+  static loadCorridor(id) {
+    // Every lane is full-container ocean freight.
+    $("freight-mode").value = "OCEAN";
+    for (const errorId of ["cargo-error", "freight-error", "seal-error"]) {
+      $(errorId).textContent = "";
+    }
+    $("preview-box").hidden = true;
+    $("ack-margin").checked = false;
+    DeskView.focusStep = null;
+    DeskView.desk.loadCorridor(id);
   }
 
   /**
@@ -632,13 +676,18 @@ export class DeskView {
       $("fw-shared-foot").textContent = request.reason;
     }
     const values = desk.vault.values;
-    const ready = Boolean(desk.filing.freightQuote);
+    const quoted = Boolean(desk.filing.freightQuote);
     const margin = CustomsEngine.marginCheck(desk.filing, CustomsEngine.compute(desk.filing), values);
-    const badge = !ready
-      ? h("span", { class: "fw-badge" }, "After a freight quote")
-      : margin.status === "pass"
+    // Freight only lowers the margin, so a draft below the floor without it stays below it.
+    const below = desk.filing.lines.length > 0 && margin.status === "warn";
+    const badge = below
+      ? [h("span", { class: "fw-badge warn" }, "Below floor"), quoted ? null : h("span", { class: "fw-when" }, "even before freight")]
+      : quoted
         ? h("span", { class: "fw-badge ok" }, "Margin healthy")
-        : h("span", { class: "fw-badge bad" }, "Below floor");
+        : h("span", { class: "fw-badge" }, "After a freight quote");
+    $("fw-verdict").textContent = below
+      ? "The LLM gets only “warn” and HarborQuote only the fields above. Neither sees a cost or your tax ID."
+      : "The LLM sees only “pass” or “warn”.";
     const item = (label, value, cls = "mono") => [h("dt", {}, label), h("dd", { class: cls }, value)];
     $("vault-rows").replaceChildren(
       ...item("Exporter tax ID", desk.vault.maskedTaxId()),

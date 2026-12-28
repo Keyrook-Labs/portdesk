@@ -1,0 +1,85 @@
+{
+  "type": "agentify-dom/attestation/v1",
+  "alg": "ES256",
+  "publisher": {
+    "name": "HarborQuote (Keyrook Labs)",
+    "contact": "https://github.com/Keyrook-Labs/portdesk"
+  },
+  "origins": [
+    "http://localhost:8081",
+    "http://127.0.0.1:8081",
+    "https://harborquote-peer.pages.dev"
+  ],
+  "sites": [
+    "http://localhost:8081/",
+    "http://127.0.0.1:8081/",
+    "https://harborquote-peer.pages.dev/"
+  ],
+  "issuedAt": "2026-12-28T14:46:44.932Z",
+  "publicKeyJwk": {
+    "crv": "P-256",
+    "kty": "EC",
+    "x": "X_1lLvKlqasNb2DsS1aZn2XPq6YmXYig_odxWs-O5nw",
+    "y": "EKtoh6jnst5EUfg6UPCwJf0kmaNirWWCRV6BEIRXa8Q"
+  },
+  "keyFingerprint": "sha256:0bca4ad047fe15959cc2d84d6eb8b2e484677b3719ac298bfc86200dc54fcdae",
+  "subjects": [
+    {
+      "path": ".well-known/nsdeploy-agent.json",
+      "sha256": "0441cd8b188b580545c1be9f968852ab51ebad1cfa16c85ab2e799ca9bc01733"
+    },
+    {
+      "path": ".well-known/nsdeploy.json",
+      "sha256": "a3ba8b577f7aea636d9d45c565c1bb5a7613a947fa6ccf7649d58e6ecae4b2b2"
+    },
+    {
+      "path": "agent-manifest.json",
+      "sha256": "d27fbe8916ccacf16682dbf2c8f6f0ea5c1d1246ef2a4d2eb195f05ff7a90d83"
+    },
+    {
+      "path": "agent-mcp.json",
+      "sha256": "0441cd8b188b580545c1be9f968852ab51ebad1cfa16c85ab2e799ca9bc01733"
+    },
+    {
+      "path": "bridge/agent-manifest.json",
+      "sha256": "726f5cc4c0339411ecce33ff120903b026f048f7a33f1fa1b4cc7537dcbd7137"
+    },
+    {
+      "path": "bridge/bridge-actions.js",
+      "sha256": "3ab81a0a6550f3b522bbbdc6da4504c1493fee4cacd21a797dee148b8faf5a62"
+    },
+    {
+      "path": "digest.js",
+      "sha256": "ce8fc627ad6e658e2b7aa4d7347b8f2903cf8dcd93743e4d52d8a8b31f324bda"
+    },
+    {
+      "path": "freight-engine.js",
+      "sha256": "e546e4684b2223e758e3efe2bf5de880197285d9fc59fe8704f20bbfddbd5415"
+    },
+    {
+      "path": "harborquote.hocon",
+      "sha256": "eb73286533ddc3e3623c33a41aa87c25cb6cf88fb8cf83cc38f12ba491b5eeb9"
+    },
+    {
+      "path": "harborquote.network.json",
+      "sha256": "fd1bafb2a190010f35a164e06a7da3e0d710846d2a61fe5469416645550de680"
+    },
+    {
+      "path": "links.json",
+      "sha256": "199f355ba6d9a5a4443411a1cf29499ae64df566f9130687bdd7bd854dcf6c09"
+    },
+    {
+      "path": "quote-actions.js",
+      "sha256": "23313a0a19bc7f1a784c7f62698bb45ba80e8ee181e0155b8cf76aae7af4718e"
+    },
+    {
+      "path": "quote-desk.js",
+      "sha256": "3d614189b2a33ef8bdf2646c203eee04a1e41c218ece223a378191d77c75d1ff"
+    },
+    {
+      "path": "site-actions.js",
+      "sha256": "8422f6273dc2759793c6c5feb2b9fd7f8d731951282884ae96a9abd1c1d96fd9"
+    }
+  ],
+  "signature": "ma3lP5VnoWctxYCj2gS4kBpsj31LmqWJ1ENzdN-_P_YzBo6jeEFQIBDvV-bNC_d5saPVJJ0ulrIl6HxTttsqyA"
+}

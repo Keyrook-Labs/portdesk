@@ -1,34 +1,37 @@
 # Demo script: PortDesk & HarborQuote (1:50)
 
-Target length 1:50, hard limit 2:00. About 240 spoken words at a calm pace (about 130 words a minute).
+Target length 1:50, hard limit 2:00. About 190 spoken words at a calm pace (about 130 words a minute).
 Record at 1280×800, browser zoom 100%, no notifications.
 
-**Before recording:** run `node scripts/serve.mjs`. Open PortDesk at
-`http://127.0.0.1:8080/` and HarborQuote at `http://localhost:8081/` in two tabs. Connect
-a key in AI model settings on PortDesk (Otari or OpenRouter), or use the recorded replay.
-Have a terminal ready in the repo folder.
+**Before recording:** commit, push and redeploy HarborQuote first, then use the hosted sites,
+so BeaconGrid can read their attestations: PortDesk at
+`https://keyrook-labs.github.io/portdesk/`, HarborQuote at
+`https://harborquote-peer.pages.dev/` and BeaconGrid's probe of PortDesk at
+`https://keyrook-labs.github.io/beacongrid/?probe=https://keyrook-labs.github.io/portdesk/`,
+each in its own tab. Connect a key in AI model settings on PortDesk (Otari or OpenRouter),
+or use the recorded replay. Have a terminal ready in the repo folder.
 
 | Time | Screen | Voice-over |
 | --- | --- | --- |
-| 0:00–0:12 | PortDesk masthead and manifest | "This is PortDesk, an export clearance desk for a seafood exporter in Ho Chi Minh City. It's an Open Agentic Website: the assistant runs in my browser, on my own key, with no backend." |
-| 0:12–0:27 | Manifest, then Duties & landed cost | "The filing has shrimp and tuna for Rotterdam under CIF. PortDesk classifies each line, applies the EVFTA preferential rate, and splits every charge between exporter and buyer." |
-| 0:27–0:50 | Type in chat: "Get an ocean freight quote from HarborQuote for this shipment and attach it." Consent card appears. Click **Allow**. | "I ask for freight. PortDesk's agent needs HarborQuote, a different site on a different origin. Before anything leaves, the runtime shows a consent card: the partner, its link, and exactly what will be sent. I allow it." |
-| 0:50–1:05 | Freight card fills with the HarborQuote quote and token | "The request goes through HarborQuote's action bridge, which only shares read actions. The quote comes back with a token, and PortDesk re-checks the lane, cargo and validity before attaching it." |
-| 1:05–1:20 | Confidential ledger, then **Preview filing** with the "Private to you" note | "The exporter's tax ID, costs and margin floor sit behind a sly_data boundary. The margin check shows up here for me only. The LLM never sees it, and HarborQuote never gets it." |
-| 1:20–1:32 | Type the declarant name, **Seal filing**, confirm dialog, stamp | "Sealing is irreversible, so it's guarded by version and amount, and I confirm it myself. The seal is an ECDSA P-256 signature over the manifest digest." |
-| 1:32–1:50 | Terminal: `node tools/oaw-audit/cli.mjs site`, then `peer`; then the **Spec Auditor** drawer | "To prove all this, we built oaw-audit: twelve checks against MVP profile 0.3, from an unmodified runtime and callerOrigins scope to the sly_data boundary and hosting headers. Both sites score 12 out of 12. It runs on any folder or live URL, from the CLI or right in the page." |
+| 0:00–0:13 | PortDesk header, hover the **Publisher attested** pill | "This is PortDesk, an export clearance desk in Ho Chi Minh City, with no backend. The green pill means my browser just verified the publisher's signature." |
+| 0:13–0:29 | Click the **Tokyo** lane, then **Felixstowe**; scroll to Duties & landed cost | "One click loads a real export lane: tuna and squid to Tokyo in yen, or prawns to Felixstowe in pounds, at the European Central Bank's latest rate, with the trade agreement's saving." |
+| 0:29–0:40 | Container load gauge, then the journey bar | "The load gauge says these prawns need two reefers. The journey tracks cargo, freight, documents and seal." |
+| 0:40–1:02 | Type in chat: "Get an ocean freight quote from HarborQuote for this shipment and attach it." Consent card appears, click **Allow** | "For freight, PortDesk's agent asks HarborQuote, a different site. A consent card shows what will be sent first. HarborQuote's action bridge shares only reads, and PortDesk checks the quote token before attaching it." |
+| 1:02–1:10 | HarborQuote tab, click the Felixstowe lane, voyage schedule | "HarborQuote draws the lane as a voyage: cutoff, sea days, congestion and arrival." |
+| 1:10–1:22 | PortDesk, tick the documents, type the name, **Seal filing**, confirm dialog, stamp | "Sealing is irreversible, so it's guarded by version and amount, and I confirm it. The certificate is signed with ECDSA P-256." |
+| 1:22–1:35 | **Start a new filing**, click **Tight-Margin Stress Test**, "What leaves your browser" card | "This lane is a thin-margin order. The check turns amber, for me only. The model hears just 'warn', and HarborQuote never sees a cost or tax ID." |
+| 1:35–1:50 | BeaconGrid tab: 100/100 Attested; terminal: `node tools/oaw-audit/cli.mjs site` | "BeaconGrid's prober scores it one hundred out of one hundred, attested. And oaw-audit, our auditor, passes both sites on all twelve checks." |
 
 **End card (on screen, no voice):** repository URL · `node scripts/serve.mjs` ·
 `node tools/oaw-audit/cli.mjs <folder | URL>` · MIT
 
 ## If there is no API key
 
-Replace 0:27–1:32 with **Run the recorded replay** on PortDesk. The replay plays back the
-same tool calls against the page's real actions and HarborQuote's real bridge, and you
-still click the consent card and the seal dialog. Keep the same voice-over and say once:
-"This is the recorded replay, so no key is needed."
+Replace 0:40–1:02 with **Request quote** on PortDesk's Freight card, which shows the same
+consent card, and keep the voice-over. To show the assistant's tool calls, run the
+**recorded replay** and say once: "This is the recorded replay, so no key is needed."
 
 ## Timing check
 
 Rehearse once with a stopwatch. If you pass 1:50, cut the second sentence of the
-0:12–0:27 segment first, then the last sentence of the oaw-audit segment.
+0:29–0:40 segment first, then the HarborQuote voyage segment.

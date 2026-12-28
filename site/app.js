@@ -21,6 +21,7 @@ export class ConfidentialVault {
     unitCostCents: {
       "SHRIMP-1620": 7350, "MANGO-CATCHU": 1090, "TUNA-LOIN-YF": 15800, "LIB-48V-2K": 47900, "GW-IOT-5G": 12100,
       "MCU-M7-REEL": 418000, "IVD-PCR-96": 27300, "US-PROBE-C5": 168000, "BRG-6205-50": 6600, "PUMP-CF-7K5": 86500,
+      "SQUID-LOLIGO": 5689,
     },
   };
 
@@ -96,15 +97,8 @@ export class ConfidentialVault {
  * {ok: false, reason, field} when it refuses.
  */
 export class ClearanceDesk {
-  static SEED = {
-    destination: "EU",
-    incoterm: "CIF",
-    claimPreference: true,
-    lines: [
-      { sku: "SHRIMP-1620", quantity: 1200 },
-      { sku: "TUNA-LOIN-YF", quantity: 300 },
-    ],
-  };
+  // A new filing starts as the Rotterdam lane.
+  static SEED = CustomsData.CORRIDORS[0].draft;
 
   static MAX_LINES = 12;
   static MAX_QUANTITY = 100000;
@@ -490,6 +484,35 @@ export class ClearanceDesk {
     this.loadDraft(ClearanceDesk.SEED);
     this.changed();
     return { ok: true, version: this.version };
+  }
+
+  /**
+   * Load one of the export lanes as a new draft filing. Page only.
+   *
+   * :param id: A corridor id from CustomsData.CORRIDORS.
+   * :return: {ok, version} or a refusal.
+   */
+  loadCorridor(id) {
+    const corridor = CustomsData.CORRIDORS.find(entry => entry.id === id);
+    if (!corridor) {
+      return { ok: false, reason: `Unknown export lane ${id}.`, field: "corridor" };
+    }
+    this.loadDraft(corridor.draft);
+    this.changed();
+    return { ok: true, version: this.version };
+  }
+
+  /**
+   * The export lane whose draft the filing still matches, or null once it is edited.
+   *
+   * :return: A corridor id, or null.
+   */
+  activeCorridor() {
+    const { destination, incoterm, claimPreference, lines } = this.filing;
+    const same = draft => draft.destination === destination && draft.incoterm === incoterm && draft.claimPreference === claimPreference
+      && draft.lines.length === lines.length
+      && draft.lines.every(line => lines.some(other => other.sku === line.sku && other.quantity === line.quantity));
+    return CustomsData.CORRIDORS.find(entry => same(entry.draft))?.id || null;
   }
 
   /**

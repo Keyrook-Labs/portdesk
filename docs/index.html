@@ -12,6 +12,7 @@
     <script type="module" src="harborquote-client.js"></script>
     <script type="module" src="sandbox-replay.js"></script>
     <script type="module" src="auditor-panel.js"></script>
+    <script type="module" src="attestation.js"></script>
   </head>
   <body>
     <div class="protocol-bar">
@@ -23,7 +24,10 @@
       <div class="wordmark">
         <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 26h24l-4 6H12z M20 8v16 M20 9l9 12H20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
         <div>
-          <p class="brand">PortDesk</p>
+          <div class="brand-line">
+            <p class="brand">PortDesk</p>
+            <a id="publisher-pill" class="attest-pill" href="attestation.json" hidden></a>
+          </div>
           <p class="tagline">Export Clearance Desk · Cat Lai, Ho Chi Minh City</p>
         </div>
       </div>
@@ -46,8 +50,14 @@
       <div class="col-main">
         <section id="manifest" class="sheet" aria-labelledby="manifest-heading">
           <header class="sheet-head form-head">
-            <p class="form-no">Form PD-1 · Bill of lading manifest</p>
-            <h1 id="manifest-heading">Export filing <span id="filing-state" class="state-tag">Draft</span></h1>
+            <div>
+              <p class="form-no">Form PD-1 · Bill of lading manifest</p>
+              <h1 id="manifest-heading">Export filing <span id="filing-state" class="state-tag">Draft</span></h1>
+            </div>
+            <div class="corridors" role="group" aria-label="Export lanes from Cat Lai, one click each">
+              <div class="corridor-list" id="corridor-list"></div>
+              <p class="corridor-locked" id="corridor-locked" hidden>Sealed. <button type="button" class="link-button" id="corridor-new">Start a new filing</button> to load a lane.</p>
+            </div>
           </header>
           <nav class="journey" aria-label="Clearance journey">
             <ol id="journey-steps"></ol>
@@ -143,7 +153,7 @@
             </div>
           </div>
           <div class="fw-actions">
-            <p class="fine">The LLM sees only “pass” or “warn”.</p>
+            <p class="fine" id="fw-verdict">The LLM sees only “pass” or “warn”.</p>
             <button type="button" id="vault-edit" class="button-outline small">Edit private values</button>
           </div>
         </section>

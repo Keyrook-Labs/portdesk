@@ -1,6 +1,7 @@
 // Build both agent networks with the official agentify-website builder, and fail on any
 // error or warning. Also copies tools/oaw-audit into site/vendor/oaw-audit for the
-// page's Spec Auditor drawer.
+// page's Spec Auditor drawer, and re-signs attestation.json in site/ and peer/ when the
+// files it covers changed.
 //
 // Usage: node scripts/build-networks.mjs [--check] [--skill <skills/agentify-website folder>]
 //   --check  Only check that the generated files are up to date (build_network.mjs --check).
@@ -10,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import { copyFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { signSources } from "./sign-attestations.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const NETWORKS = [
@@ -63,6 +65,9 @@ async function main(argv) {
     process.stdout.write(result.output);
     console.log(`→ ${network.hocon}: ${result.errors.length} error(s), ${result.warnings.length} warning(s)\n`);
     failed = failed || !result.ok;
+  }
+  if (!check && !failed) {
+    await signSources();
   }
   return failed ? 1 : 0;
 }

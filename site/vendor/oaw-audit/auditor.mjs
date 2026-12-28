@@ -120,6 +120,8 @@ export class Auditor {
     ["AWS access key", /\bAKIA[0-9A-Z]{16}\b/],
     ["GitHub token", /\bgh[pousr]_[A-Za-z0-9]{36,}/],
     ["Private key block", new RegExp(["-----BEGIN", "(?:RSA |EC |OPENSSH )?PRIVATE KEY-----"].join(" "))],
+    // A JSON or JavaScript object with "kty" and a "d" member holds the private half of a key.
+    ["private key (JWK)", /\{(?=[^{}]*?\bkty["']?\s*:)(?=[^{}]*?(?<![\w-])["']?d["']?\s*:\s*["'][A-Za-z0-9_-]{20,}["'])[^{}]*\}/],
   ];
 
   static PLACEHOLDER = /<[A-Za-z][A-Za-z0-9_ .-]*>/;
@@ -539,7 +541,7 @@ export class Auditor {
     if (listed) {
       return listed.filter(rel => !rel.startsWith("runtime/") && Auditor.TEXT_FILE.test(rel));
     }
-    const known = ["index.html", "agent-manifest.json", "links.json", "agent-mcp.json", "site.js", "site-actions.js", "bridge/bridge-actions.js"];
+    const known = ["index.html", "agent-manifest.json", "links.json", "agent-mcp.json", "attestation.json", "site.js", "site-actions.js", "bridge/bridge-actions.js"];
     if (this.facts.networkName) {
       known.push(`${this.facts.networkName}.network.json`, `${this.facts.networkName}.hocon`);
     }

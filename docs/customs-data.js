@@ -37,13 +37,14 @@ export class CustomsData {
   };
 
   /**
-   * Ten export SKUs. Prices are the commercial-invoice unit prices in US cents, which the
+   * Eleven export SKUs. Prices are the commercial-invoice unit prices in US cents, which the
    * exporter declares to customs; wholesale cost is NOT here (it is private, in the vault).
    */
   static SKUS = [
     { id: "SHRIMP-1620", sector: "cold_chain", hs: "030617", name: "Frozen whiteleg shrimp, peeled & deveined, 16/20 ct", unit: "carton 10 kg", unitPriceCents: 9800, netKg: 10, grossKg: 11.2, m3: 0.032, regime: "frozen", food: true, wildCaught: false },
     { id: "MANGO-CATCHU", sector: "cold_chain", hs: "080450", name: "Fresh Cat Chu mangoes, Grade 1", unit: "carton 5 kg", unitPriceCents: 1650, netKg: 5, grossKg: 5.6, m3: 0.018, regime: "chilled", food: true, plant: true },
     { id: "TUNA-LOIN-YF", sector: "cold_chain", hs: "030487", name: "Frozen yellowfin tuna loins, vacuum-packed", unit: "carton 20 kg", unitPriceCents: 21000, netKg: 20, grossKg: 21.5, m3: 0.045, regime: "frozen", food: true, wildCaught: true },
+    { id: "SQUID-LOLIGO", sector: "cold_chain", hs: "030743", name: "Frozen loligo squid tubes & tentacles, IQF", unit: "carton 10 kg", unitPriceCents: 6400, netKg: 10, grossKg: 11, m3: 0.028, regime: "frozen", food: true, wildCaught: true, japanCatchDoc: true },
     { id: "LIB-48V-2K", sector: "electronics", hs: "850760", name: "Li-ion battery pack 48 V · 2.0 kWh (UN3480)", unit: "pack", unitPriceCents: 64000, netKg: 17.2, grossKg: 18.5, m3: 0.04, regime: "ambient", dangerous: "UN3480 Class 9" },
     { id: "GW-IOT-5G", sector: "electronics", hs: "851762", name: "Industrial 5G IoT gateway, DIN-rail", unit: "unit", unitPriceCents: 18500, netKg: 1.1, grossKg: 1.4, m3: 0.006, regime: "ambient" },
     { id: "MCU-M7-REEL", sector: "electronics", hs: "854231", name: "Cortex-M7 microcontrollers, reel of 2,000", unit: "reel", unitPriceCents: 520000, netKg: 1.6, grossKg: 2.1, m3: 0.01, regime: "ambient", dualUse: true },
@@ -57,6 +58,7 @@ export class CustomsData {
     "030617": "Shrimps and prawns, frozen (other)",
     "080450": "Guavas, mangoes and mangosteens, fresh or dried",
     "030487": "Tuna fillets, frozen",
+    "030743": "Cuttle fish and squid, frozen",
     "850760": "Lithium-ion accumulators",
     "851762": "Machines for the reception, conversion and transmission of data",
     "854231": "Electronic integrated circuits: processors and controllers",
@@ -87,6 +89,7 @@ export class CustomsData {
     "030617": { US: { mfn: 0, pref: 0, note: "US antidumping order A-552-802 may apply" }, EU: { mfn: 1200, pref: 340 }, JP: { mfn: 100, pref: 0 }, SG: { mfn: 0, pref: 0 }, GB: { mfn: 1200, pref: 340 } },
     "080450": { US: { mfn: 0, pref: 0, specificCentsPerKg: 6.6, note: "HTSUS 0804.50.40: 6.6¢/kg in season" }, EU: { mfn: 0, pref: 0 }, JP: { mfn: 300, pref: 0 }, SG: { mfn: 0, pref: 0 }, GB: { mfn: 0, pref: 0 } },
     "030487": { US: { mfn: 0, pref: 0 }, EU: { mfn: 1800, pref: 0, note: "EVFTA tariff-rate quota" }, JP: { mfn: 350, pref: 0 }, SG: { mfn: 0, pref: 0 }, GB: { mfn: 1800, pref: 0 } },
+    "030743": { US: { mfn: 0, pref: 0 }, EU: { mfn: 600, pref: 0 }, JP: { mfn: 350, pref: 0, note: "Japan lists CPTPP rates for 0307.43 as free to 0.9% by species; loligo is taken as free" }, SG: { mfn: 0, pref: 0 }, GB: { mfn: 600, pref: 0 } },
     "850760": { US: { mfn: 340, pref: 340 }, EU: { mfn: 270, pref: 0 }, JP: { mfn: 0, pref: 0 }, SG: { mfn: 0, pref: 0 }, GB: { mfn: 200, pref: 0 } },
     "851762": { US: { mfn: 0, pref: 0 }, EU: { mfn: 0, pref: 0 }, JP: { mfn: 0, pref: 0 }, SG: { mfn: 0, pref: 0 }, GB: { mfn: 0, pref: 0 } },
     "854231": { US: { mfn: 0, pref: 0 }, EU: { mfn: 0, pref: 0 }, JP: { mfn: 0, pref: 0 }, SG: { mfn: 0, pref: 0 }, GB: { mfn: 0, pref: 0 } },
@@ -116,6 +119,34 @@ export class CustomsData {
   };
 
   /**
+   * Four export lanes from Cat Lai that the page loads in one click, each a complete draft.
+   * The first is the seeded filing. The last is a thin-margin order delivered duty paid,
+   * built to sit below the demo ledger's 12% margin floor. No private value is in any lane.
+   */
+  static CORRIDORS = [
+    {
+      id: "rotterdam", name: "Cat Lai → Rotterdam · Seafood", terms: "EVFTA · € EUR",
+      summary: "Shrimp and tuna under CIF in one 40′ reefer.",
+      draft: { destination: "EU", incoterm: "CIF", claimPreference: true, lines: [{ sku: "SHRIMP-1620", quantity: 1200 }, { sku: "TUNA-LOIN-YF", quantity: 300 }] },
+    },
+    {
+      id: "tokyo", name: "Cat Lai → Tokyo · Tuna & Squid", terms: "CPTPP · ¥ JPY",
+      summary: "Tuna loins and loligo squid under CIF, a short intra-Asia sailing.",
+      draft: { destination: "JP", incoterm: "CIF", claimPreference: true, lines: [{ sku: "TUNA-LOIN-YF", quantity: 320 }, { sku: "SQUID-LOLIGO", quantity: 800 }] },
+    },
+    {
+      id: "felixstowe", name: "Cat Lai → Felixstowe · Frozen Prawns", terms: "UKVFTA · £ GBP",
+      summary: "2,000 cartons of prawns under CIF, more than one reefer holds.",
+      draft: { destination: "GB", incoterm: "CIF", claimPreference: true, lines: [{ sku: "SHRIMP-1620", quantity: 2000 }] },
+    },
+    {
+      id: "tight-margin", name: "Tight-Margin Stress Test", terms: "Triggers sly_data Guardrail",
+      summary: "Thin-margin squid delivered duty paid to Los Angeles. The private margin check turns to Below floor in this browser.",
+      draft: { destination: "US", incoterm: "DDP", claimPreference: true, lines: [{ sku: "SQUID-LOLIGO", quantity: 1600 }] },
+    },
+  ];
+
+  /**
    * The compliance documents a set of lines needs on a lane. Each has a stable id, which
    * the page's checklist uses for the human attestation.
    *
@@ -134,7 +165,10 @@ export class CustomsData {
       add("health-cert", "Veterinary health certificate (NAFIQAD)", `${sku.name}: fishery product`);
     }
     if (sku.wildCaught && (destination === "EU" || destination === "GB")) {
-      add("catch-cert", "IUU catch certificate", `${sku.name}: wild-caught fish into ${destination}`);
+      add("catch-cert", "IUU catch certificate", `${sku.name}: wild-caught seafood into ${destination}`);
+    }
+    if (sku.japanCatchDoc && destination === "JP") {
+      add("catch-cert", "IUU catch certificate", `${sku.name}: squid into Japan needs a catch certificate`);
     }
     if (sku.food && destination === "US") {
       add("fda-prior-notice", "FDA Prior Notice confirmation", `${sku.name}: food into the US`);

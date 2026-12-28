@@ -12,6 +12,7 @@
     "build:networks": "node scripts/build-networks.mjs",
     "check:networks": "node scripts/build-networks.mjs --check",
     "build:pages": "node scripts/build-pages.mjs",
+    "sign": "node scripts/sign-attestations.mjs",
     "serve": "node scripts/serve.mjs",
     "audit": "node tools/oaw-audit/cli.mjs site && node tools/oaw-audit/cli.mjs peer",
     "test": "node --test \"tests/*.test.mjs\"",

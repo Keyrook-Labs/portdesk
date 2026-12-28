@@ -24,7 +24,7 @@ test("sync SHA-256 matches node:crypto and Web Crypto on padding edge cases", as
 });
 
 test("every SKU has a real 6-digit HS code, a title and a rate for all five lanes", () => {
-  assert.equal(CustomsData.SKUS.length, 10);
+  assert.equal(CustomsData.SKUS.length, 11);
   assert.deepEqual(new Set(CustomsData.SKUS.map(sku => sku.sector)), new Set(["cold_chain", "electronics", "medical", "industrial"]));
   for (const sku of CustomsData.SKUS) {
     assert.match(sku.hs, /^\d{6}$/);

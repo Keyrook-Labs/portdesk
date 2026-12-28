@@ -78,6 +78,16 @@ test("demo_mode, a TODO and a hardcoded API key fail the anti-pattern scan", asy
   assert.match(text, /config\.js contains what looks like a OpenRouter key/);
 });
 
+test("a private JWK in a published file fails C08; a public one does not", async () => {
+  const jwk = { kty: "EC", crv: "P-256", x: "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU", y: "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0" };
+  const publicOnly = await violated(dir => writeFile(path.join(dir, "key.json"), JSON.stringify(jwk)));
+  assert.equal(status(publicOnly, "C08"), "PASS");
+  // Built here so the repository itself holds no private key.
+  const report = await violated(dir => writeFile(path.join(dir, "key.json"), JSON.stringify({ ...jwk, d: "A".repeat(43) }, null, 2)));
+  assert.equal(status(report, "C08"), "FAIL");
+  assert.match(JSON.stringify(report.checks.find(c => c.id === "C08")), /key\.json contains what looks like a private key \(JWK\)/);
+});
+
 test("an edited runtime file and an edited bridge page fail C04 and C05", async () => {
   const report = await violated(async dir => {
     await writeFile(path.join(dir, "runtime", "actions.js"), `${await readFile(path.join(dir, "runtime", "actions.js"), "utf8")}\n// local patch\n`);
