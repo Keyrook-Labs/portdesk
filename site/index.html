@@ -48,7 +48,9 @@
           <header class="sheet-head">
             <p class="form-no">Form PD-1 · Bill of lading manifest</p>
             <h1 id="manifest-heading">Export filing <span id="filing-state" class="state-tag">Draft</span></h1>
+            <div id="route-strip" class="route-strip" role="img" aria-label="Shipping lane"></div>
           </header>
+          <div id="seal-band" class="seal-band" hidden></div>
           <div class="bl-grid" id="bl-fields"></div>
           <table class="ledger cargo" id="cargo-table">
             <caption class="visually-hidden">Cargo lines</caption>
@@ -108,16 +110,32 @@
           </details>
         </section>
 
+        <section id="ledger" class="card firewall" aria-labelledby="ledger-heading">
+          <header class="card-head"><h2 id="ledger-heading">What leaves your browser</h2><span class="via">the privacy boundary</span></header>
+          <div class="fw-grid">
+            <div class="fw-col shared">
+              <p class="fw-title">Sent to HarborQuote</p>
+              <p class="fw-sub">over the action bridge</p>
+              <dl class="fw-rows mono" id="fw-shared"></dl>
+              <p class="fw-foot" id="fw-shared-foot"></p>
+            </div>
+            <div class="fw-wall" aria-hidden="true"><svg viewBox="0 0 20 24"><rect x="3" y="10" width="14" height="11" rx="1.5"/><path d="M6 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+            <div class="fw-col vault">
+              <p class="fw-title">Kept in <code>sly_data</code></p>
+              <p class="fw-sub">never sent to the LLM or peer</p>
+              <dl class="fw-rows" id="vault-rows"></dl>
+            </div>
+          </div>
+          <div class="fw-actions">
+            <p class="fine">The LLM sees only “pass” or “warn”.</p>
+            <button type="button" id="vault-edit" class="button-outline small">Edit private values</button>
+          </div>
+        </section>
+
         <section id="documents" class="card" aria-labelledby="documents-heading">
           <header class="card-head"><h2 id="documents-heading">Documents</h2><span class="via" id="documents-count"></span></header>
           <p class="fine">Only you can mark a document as on file. The assistant cannot.</p>
           <ul id="document-list" class="checklist"></ul>
-        </section>
-
-        <section id="ledger" class="card confidential" aria-labelledby="ledger-heading">
-          <header class="card-head"><h2 id="ledger-heading">Confidential ledger</h2><span class="via mono">sly_data · never shared</span></header>
-          <dl class="ledger-rows" id="vault-rows"></dl>
-          <button type="button" id="vault-edit" class="button-outline small">Edit private values</button>
         </section>
 
         <section id="seal" class="card" aria-labelledby="seal-heading">

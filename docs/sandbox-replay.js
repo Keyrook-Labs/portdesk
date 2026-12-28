@@ -9,7 +9,7 @@ import { App } from "./app.js";
 import { ActionRegistry } from "./runtime/actions.js";
 import { registerActions } from "./site-actions.js";
 import { HarborQuoteClient } from "./harborquote-client.js";
-import { h } from "./desk-view.js";
+import { h, DeskView } from "./desk-view.js";
 
 /**
  * Plays the recorded session.
@@ -185,8 +185,9 @@ export class SandboxReplay {
           continue;
         }
         if (step.verify) {
-          const check = await App.page.verifySeal();
-          log.done(check.valid ? "succeeded" : "failed", check.reason);
+          // The same check as the Verify signature button on Form PD-1, so its badge updates.
+          const check = await DeskView.verify("genuine");
+          log.done(check.valid ? "succeeded" : "failed", `${check.reason} The seal is stamped on Form PD-1.`);
           continue;
         }
         const receipt = await SandboxReplay.call(registry, scope, step.tool, step.args(memory));

@@ -21,6 +21,14 @@ the visitor's own LLM key. Both sites are static files with no backend.
 | --- | --- |
 | ![PortDesk export clearance desk at 1280×800](docs_dev/screenshot-portdesk.png) | ![HarborQuote freight desk at 1280×800](docs_dev/screenshot-harborquote.png) |
 
+After the recorded replay: HarborQuote's quote is attached, the filing is sealed with
+ECDSA P-256, and the seal is stamped on Form PD-1. **Verify signature** recomputes the
+manifest's SHA-256 digest and runs `crypto.subtle.verify` with the certificate's public
+key. **Try a tampered copy** cuts the exporter-pays total by 20%, recomputes the digest so
+it matches, and shows that the signature still rejects it.
+
+![Sealed PortDesk filing: crimson customs seal on Form PD-1, signature verified, tampered copy rejected, HarborQuote quote attached](docs_dev/screenshot-sealed.png)
+
 ## Architecture
 
 ![Architecture: PortDesk, consent card, action bridge, HarborQuote, sly_data boundary and oaw-audit](docs_dev/ARCHITECTURE.svg)
@@ -42,7 +50,10 @@ the visitor's own LLM key. Both sites are static files with no backend.
 ### The `sly_data` privacy boundary
 
 The exporter's tax ID, wholesale unit costs and margin floor live in PortDesk's
-**Confidential ledger**. The private margin check returns its figures only in `sly_data`
+**What leaves your browser** card. Its left column lists the exact fields a quote request
+sends to HarborQuote (origin and destination port, mode, cargo class, gross kg, m³); its
+right column lists what stays in the browser and the local margin check (`Margin healthy`
+or `Below floor`). The private margin check returns its figures only in `sly_data`
 (`private_margin_check`, `private_seal_ledger`). The runtime shows them to the visitor in a
 "Private to you" note and never puts them in a model prompt. The network allows them only
 `to_upstream`, with no `to_downstream` rule, so they never reach HarborQuote. oaw-audit

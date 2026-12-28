@@ -3,6 +3,8 @@
 // under a Trusted Types policy.
 import { CustomsData } from "./customs-data.js";
 import { CustomsEngine } from "./customs-engine.js";
+import { CustomsSeal } from "./seal.js";
+import { Digest } from "./digest.js";
 
 /**
  * Create an element with properties and children.
@@ -38,6 +40,35 @@ export function h(tag, props = {}, ...children) {
 
 const $ = id => document.getElementById(id);
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/**
+ * Create an SVG element with attributes and children.
+ *
+ * :param tag: The SVG tag name.
+ * :param attrs: Attributes.
+ * :param children: Strings or nodes.
+ * :return: The element.
+ */
+export function s(tag, attrs = {}, ...children) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value !== null && value !== undefined && value !== false) {
+      node.setAttribute(key, String(value));
+    }
+  }
+  for (const child of children.flat()) {
+    if (child !== null && child !== undefined && child !== false) {
+      node.append(child instanceof Node ? child : String(child));
+    }
+  }
+  return node;
+}
+
+// Airport names for the air lane, keyed by the IATA codes in CustomsData.
+const AIRPORTS = { SGN: "Tan Son Nhat", LAX: "Los Angeles", AMS: "Amsterdam Schiphol", NRT: "Tokyo Narita", SIN: "Singapore Changi", LHR: "London Heathrow" };
+const MODE_NAMES = { OCEAN: "Ocean FCL", LCL: "Ocean LCL", AIR: "Air" };
+
 /**
  * The PortDesk view.
  */
@@ -56,6 +87,9 @@ export class DeskView {
     $("seal-form").addEventListener("submit", DeskView.onSeal);
     $("preview-button").addEventListener("click", DeskView.onPreview);
     $("vault-edit").addEventListener("click", DeskView.openVault);
+    // The mode picker decides what a quote request would send, so the lane and the
+    // privacy boundary follow it before anything is requested.
+    $("freight-mode").addEventListener("change", () => DeskView.render());
     desk.subscribe(() => DeskView.render());
     DeskView.render();
   }
@@ -64,12 +98,14 @@ export class DeskView {
     const desk = DeskView.desk;
     const state = desk.getExportState();
     DeskView.renderMeta(state);
+    DeskView.renderRoute(state);
     DeskView.renderFields(state);
     DeskView.renderCargo(state);
     DeskView.renderComputed(state);
     DeskView.renderFreight(state);
     DeskView.renderDocuments(state);
-    DeskView.renderVault();
+    DeskView.renderFirewall(state);
+    DeskView.renderSealBand(state);
     DeskView.renderSeal(state);
   }
 
@@ -176,7 +212,7 @@ export class DeskView {
     const quote = state.freightQuote;
     const body = $("freight-body");
     if (!quote) {
-      body.replaceChildren(h("p", { class: "empty" }, "No freight quote attached. Request one: PortDesk sends only the lane, mode, cargo class, weight and volume."));
+      body.replaceChildren(h("p", { class: "empty" }, "No quote attached yet. HarborQuote receives only the six fields shown below."));
       return;
     }
     const row = (label, value) => [h("dt", {}, label), h("dd", { class: "mono" }, value)];
@@ -208,19 +244,229 @@ export class DeskView {
     )));
   }
 
-  static renderVault() {
-    const desk = DeskView.desk;
-    const computed = CustomsEngine.compute(desk.filing);
-    const margin = CustomsEngine.marginCheck(desk.filing, computed, desk.vault.values);
-    const ready = Boolean(desk.filing.freightQuote);
-    $("vault-rows").replaceChildren(
-      h("dt", {}, "Exporter tax ID"), h("dd", { class: "mono" }, desk.vault.maskedTaxId()),
-      h("dt", {}, "Wholesale unit costs"), h("dd", {}, `${Object.keys(desk.vault.values.unitCostCents).length} SKUs, hidden`),
-      h("dt", {}, "Margin floor"), h("dd", { class: "mono" }, "hidden"),
-      h("dt", {}, "Guardrail"), h("dd", {}, ready
-        ? h("span", { class: margin.status === "pass" ? "badge ok" : "badge warn" }, margin.status === "pass" ? "pass" : "warn")
-        : h("span", { class: "badge" }, "after freight")),
+  /**
+   * The mode the lane is drawn for: the attached quote's, or the one picked for a request.
+   *
+   * :param state: The export state.
+   * :return: "OCEAN", "LCL" or "AIR".
+   */
+  static currentMode(state) {
+    if (state.freightQuote) {
+      // Quote tokens spell an ocean full-container quote as FCL.
+      return state.freightQuote.mode === "FCL" ? "OCEAN" : state.freightQuote.mode;
+    }
+    return $("freight-mode")?.value || "OCEAN";
+  }
+
+  static renderRoute(state) {
+    const strip = $("route-strip");
+    const mode = DeskView.currentMode(state);
+    const lane = CustomsData.DESTINATIONS[state.destination];
+    const air = mode === "AIR";
+    const origin = air
+      ? { code: CustomsData.EXPORTER.originAirport, name: AIRPORTS[CustomsData.EXPORTER.originAirport] }
+      : { code: CustomsData.EXPORTER.originPort, name: "Cat Lai" };
+    const destination = air ? { code: lane.airport, name: AIRPORTS[lane.airport] || lane.portName } : { code: lane.port, name: lane.portName };
+    const quote = state.freightQuote;
+    const plan = state.shipment.cubeEstimate;
+    const parts = [];
+    if (plan) {
+      if (mode === "OCEAN") {
+        parts.push(`${plan.count} × ${plan.equipmentLabel}`, `${plan.volumeUsePct}% cube`);
+      } else if (mode === "LCL") {
+        parts.push("consolidated", `${state.shipment.volumeM3} m³`);
+      } else {
+        parts.push(`${plan.airChargeableKg.toLocaleString("en-US")} kg chargeable`);
+      }
+    }
+    parts.push(quote ? `${quote.transitDays} d transit` : "transit on quote");
+    const stage = state.status === "sealed" ? "sealed" : quote ? "quoted" : "planned";
+    const stageText = { sealed: "Pre-cleared", quoted: "Quoted by HarborQuote", planned: "Planned" }[stage];
+    const node = (end, place) => h("div", { class: `route-node ${end}` },
+      s("svg", { class: "route-mark", viewBox: "0 0 24 24", "aria-hidden": "true" },
+        s("circle", { cx: 12, cy: 12, r: 9 }),
+        s("circle", { cx: 12, cy: 12, r: 3.6, class: "core" })),
+      h("span", { class: "route-code mono" }, place.code),
+      h("span", { class: "route-name" }, place.name));
+    const craft = air
+      ? s("svg", { class: "route-craft air", viewBox: "0 0 26 20", "aria-hidden": "true" },
+        s("path", { d: "M1 9.2h8.4L13.6 2h2.3l-2.6 7.2h6.2l2.2-3h1.8l-1.2 3.8 1.2 3.8h-1.8l-2.2-3h-6.2l2.6 7.2h-2.3l-4.2-7.2H1z" }))
+      : s("svg", { class: "route-craft", viewBox: "0 0 48 22", "aria-hidden": "true" },
+        s("path", { class: "hull", d: "M1 13h46l-5.5 7.5H7.5z" }),
+        s("rect", { x: 5, y: 5, width: 7, height: 8 }),
+        s("rect", { x: 7.5, y: 1.5, width: 2.5, height: 3.5 }),
+        ...[14, 20.5, 27, 33.5, 40].map(x => s("rect", { x, y: 8, width: 5.5, height: 5, class: "box" })),
+        ...[20.5, 27, 33.5].map(x => s("rect", { x, y: 2.6, width: 5.5, height: 5, class: "box" })));
+    strip.dataset.stage = stage;
+    strip.dataset.mode = mode;
+    strip.setAttribute("aria-label", `Lane ${origin.code} ${origin.name} to ${destination.code} ${destination.name}, ${MODE_NAMES[mode]}: ${parts.join(", ")}. ${stageText}.`);
+    strip.replaceChildren(
+      node("from", origin),
+      h("div", { class: "route-line" },
+        h("p", { class: "route-caption" },
+          h("span", { class: "route-mode" }, MODE_NAMES[mode]),
+          h("span", { class: "mono" }, parts.join(" · "))),
+        h("div", { class: "route-track" }, craft,
+          s("svg", { class: "route-arrow", viewBox: "0 0 8 10", "aria-hidden": "true" }, s("path", { d: "M0 0l8 5-8 5z" }))),
+        h("p", { class: "route-stage" }, stageText)),
+      node("to", destination),
     );
+  }
+
+  static renderFirewall(state) {
+    const desk = DeskView.desk;
+    const request = desk.freightRequest(DeskView.currentMode(state));
+    if (request.ok) {
+      const bytes = new TextEncoder().encode(JSON.stringify(request.args)).length;
+      $("fw-shared").replaceChildren(...Object.entries(request.args).flatMap(([key, value]) => [h("dt", {}, key), h("dd", {}, String(value))]));
+      $("fw-shared-foot").textContent = `${Object.keys(request.args).length} fields, ${bytes} bytes of JSON. ${state.freightQuote ? "Sent once, after you allowed it." : "Sent only after you allow it."}`;
+    } else {
+      $("fw-shared").replaceChildren();
+      $("fw-shared-foot").textContent = request.reason;
+    }
+    const values = desk.vault.values;
+    const ready = Boolean(desk.filing.freightQuote);
+    const margin = CustomsEngine.marginCheck(desk.filing, CustomsEngine.compute(desk.filing), values);
+    const badge = !ready
+      ? h("span", { class: "fw-badge" }, "After a freight quote")
+      : margin.status === "pass"
+        ? h("span", { class: "fw-badge ok" }, "Margin healthy")
+        : h("span", { class: "fw-badge bad" }, "Below floor");
+    const item = (label, value, cls = "mono") => [h("dt", {}, label), h("dd", { class: cls }, value)];
+    $("vault-rows").replaceChildren(
+      ...item("Exporter tax ID", desk.vault.maskedTaxId()),
+      ...item("Wholesale unit costs", `${Object.keys(values.unitCostCents).length} SKUs, $•••.••`),
+      ...item("Minimum gross margin floor", `${(values.minMarginBp / 100).toFixed(1)}%`),
+      ...item("Local margin check", badge, ""),
+    );
+  }
+
+  static renderSealBand(state) {
+    const band = $("seal-band");
+    const sealed = DeskView.desk.sealed;
+    if (!sealed) {
+      band.hidden = true;
+      band.replaceChildren();
+      return;
+    }
+    const cert = sealed.certificate;
+    const fresh = DeskView.stamped !== cert.filingId;
+    DeskView.stamped = cert.filingId;
+    const checks = DeskView.checks(cert.filingId);
+    const row = (label, value, cls = "mono") => [h("dt", {}, label), h("dd", { class: cls }, value)];
+    band.hidden = false;
+    band.replaceChildren(
+      DeskView.stamp(sealed, fresh),
+      h("div", { class: "seal-proof" },
+        h("p", { class: "seal-proof-title" }, "Sealed in this browser with Web Crypto"),
+        h("dl", { class: "kv proof" },
+          ...row("Filing", cert.filingId),
+          ...row("Signed", `${cert.signedAt.slice(0, 10)} ${cert.signedAt.slice(11, 19)} UTC`),
+          ...row("Manifest", `SHA-256 ${cert.manifestDigest.slice(0, 24)}…`),
+          ...row("Signature", `${cert.signature.slice(0, 24)}…`),
+        ),
+        h("div", { class: "row" },
+          h("button", { type: "button", class: "button-ink small", id: "verify-seal", onclick: () => DeskView.verify("genuine") }, "Verify signature"),
+          h("button", { type: "button", class: "button-outline small", id: "verify-tampered", onclick: () => DeskView.verify("tampered") }, "Try a tampered copy")),
+        h("div", { class: "proofs", role: "status" },
+          checks.genuine ? DeskView.proofBadge(checks.genuine) : h("p", { class: "fine" }, "Verify recomputes the manifest digest and runs crypto.subtle.verify with the certificate's public key."),
+          checks.tampered ? DeskView.proofBadge(checks.tampered) : null),
+      ),
+    );
+    void state;
+  }
+
+  /**
+   * The circular crimson-ink seal, drawn as SVG.
+   *
+   * :param sealed: {certificate, manifest}.
+   * :param fresh: Whether to play the stamping motion.
+   * :return: The SVG element.
+   */
+  static stamp(sealed, fresh) {
+    const cert = sealed.certificate;
+    const laneText = `${sealed.manifest.lane.origin}→${sealed.manifest.lane.destination}`;
+    const date = new Date(cert.signedAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }).toUpperCase();
+    const text = (props, value) => s("text", { "text-anchor": "middle", x: 100, ...props }, value);
+    return s("svg", { class: `customs-stamp${fresh ? " fresh" : ""}`, viewBox: "0 0 200 200", role: "img", "aria-label": `Customs seal: pre-cleared, ECDSA P-256, ${laneText}, filing ${cert.filingId}` },
+      s("defs", {},
+        s("filter", { id: "stamp-ink", x: "-5%", y: "-5%", width: "110%", height: "110%" },
+          s("feTurbulence", { type: "fractalNoise", baseFrequency: "0.85", numOctaves: "2", seed: "11", result: "noise" }),
+          s("feDisplacementMap", { in: "SourceGraphic", in2: "noise", scale: "1.8", result: "rough" }),
+          s("feColorMatrix", { in: "noise", type: "matrix", values: "0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.3 1.6", result: "speckle" }),
+          s("feComposite", { in: "rough", in2: "speckle", operator: "in" })),
+        s("path", { id: "stamp-arc-top", d: "M 30 100 A 70 70 0 0 1 170 100" }),
+        s("path", { id: "stamp-arc-bottom", d: "M 20 100 A 80 80 0 0 0 180 100" })),
+      s("g", { filter: "url(#stamp-ink)" },
+        s("circle", { cx: 100, cy: 100, r: 95, class: "st-ring heavy" }),
+        s("circle", { cx: 100, cy: 100, r: 89, class: "st-ring" }),
+        s("circle", { cx: 100, cy: 100, r: 61, class: "st-ring" }),
+        s("text", { class: "st-arc" }, s("textPath", { href: "#stamp-arc-top", startOffset: "50%", "text-anchor": "middle" }, "PRE-CLEARED FOR EXPORT")),
+        s("text", { class: "st-arc" }, s("textPath", { href: "#stamp-arc-bottom", startOffset: "50%", "text-anchor": "middle" }, "ECDSA P-256 · SHA-256")),
+        s("path", { class: "st-fill", d: "M25 95.5l3.6 4.5-3.6 4.5-3.6-4.5z M175 95.5l3.6 4.5-3.6 4.5-3.6-4.5z" }),
+        text({ y: 73, class: "st-small" }, "CAT LAI · VN"),
+        text({ y: 93, class: "st-lane" }, laneText),
+        s("path", { class: "st-ring", d: "M50 100h100" }),
+        text({ y: 113, class: "st-id" }, cert.filingId),
+        text({ y: 125, class: "st-meta" }, `${date} · ${cert.signedAt.slice(11, 16)} UTC`),
+        text({ y: 136, class: "st-meta" }, `SHA-256 ${cert.manifestDigest.slice(0, 8).toUpperCase()}`)),
+    );
+  }
+
+  /**
+   * The checks run on a filing so far.
+   *
+   * :param filingId: The sealed filing's ID.
+   * :return: {genuine?, tampered?}.
+   */
+  static checks(filingId) {
+    return DeskView.verification && DeskView.verification.filingId === filingId ? DeskView.verification : {};
+  }
+
+  static proofBadge(check) {
+    const good = check.kind === "genuine" ? check.valid : !check.valid;
+    const title = check.kind === "genuine"
+      ? (check.valid ? "Signature verified" : "Signature does not verify")
+      : (check.valid ? "Tampered copy was accepted" : "Tampered copy rejected");
+    const mark = check.valid
+      ? s("path", { d: "M4 10.5l4 4 8-9" })
+      : s("path", { d: "M5 5l10 10M15 5L5 15" });
+    return h("div", { class: `proof-badge ${check.kind} ${good ? "good" : "bad"}` },
+      s("svg", { class: "proof-mark", viewBox: "0 0 20 20", "aria-hidden": "true" }, mark),
+      h("p", {}, h("strong", {}, title), h("span", {}, `${check.detail ? `${check.detail} ` : ""}${check.reason} Checked ${check.at}.`)));
+  }
+
+  /**
+   * Re-verify the seal with crypto.subtle.verify, on the real manifest or on a forged copy
+   * whose digest was recomputed, so only the signature can catch it.
+   *
+   * :param kind: "genuine" or "tampered".
+   * :return: A promise of {valid, reason}.
+   */
+  static async verify(kind = "genuine") {
+    const desk = DeskView.desk;
+    const sealed = desk.sealed;
+    if (!sealed) {
+      return { valid: false, reason: "Nothing is sealed yet." };
+    }
+    let check;
+    let detail = "";
+    if (kind === "genuine") {
+      check = await desk.verifySeal();
+      detail = "Manifest re-hashed; digest matches.";
+    } else {
+      const forged = structuredClone(sealed.manifest);
+      const original = forged.totals.totalPayableCents;
+      forged.totals.totalPayableCents = Math.round(original * 0.8);
+      forged.totals.totalPayable = CustomsEngine.usd(forged.totals.totalPayableCents);
+      const forgedCert = { ...sealed.certificate, manifestDigest: Digest.sha256Hex(Digest.canonical(forged)) };
+      check = await CustomsSeal.verify(forgedCert, forged, desk.subtle);
+      detail = `Copy with exporter-pays cut from ${CustomsEngine.usd(original)} to ${forged.totals.totalPayable} and its digest recomputed.`;
+    }
+    const at = new Date().toISOString().slice(11, 19) + " UTC";
+    DeskView.verification = { ...DeskView.checks(sealed.certificate.filingId), filingId: sealed.certificate.filingId, [kind]: { kind, valid: check.valid, reason: check.reason, detail, at } };
+    DeskView.render();
+    return check;
   }
 
   static renderSeal(state) {
@@ -234,14 +480,9 @@ export class DeskView {
     }
     $("preview-box").hidden = true;
     const cert = sealed.certificate;
-    const result = h("p", { class: "verify-result", role: "status" });
+    const genuine = DeskView.checks(cert.filingId).genuine;
     stamp.hidden = false;
     stamp.replaceChildren(
-      h("div", { class: "stamp", "aria-label": "Customs seal" },
-        h("span", { class: "stamp-top" }, "Pre-cleared for export"),
-        h("span", { class: "stamp-id mono" }, cert.filingId),
-        h("span", { class: "stamp-date mono" }, cert.signedAt.slice(0, 10)),
-        h("span", { class: "stamp-bottom" }, "PortDesk · ECDSA P-256")),
       h("dl", { class: "kv cert" },
         h("dt", {}, "Declarant"), h("dd", {}, sealed.manifest.declarant),
         h("dt", {}, "Exporter pays"), h("dd", { class: "mono" }, sealed.manifest.totals.totalPayable),
@@ -250,10 +491,10 @@ export class DeskView {
         h("dt", {}, "Public key (x)"), h("dd", { class: "mono hash" }, cert.publicKey.x),
       ),
       h("div", { class: "row" },
-        h("button", { type: "button", class: "button-outline small", onclick: async () => { const check = await DeskView.desk.verifySeal(); result.textContent = check.reason; result.className = `verify-result ${check.valid ? "ok" : "bad"}`; } }, "Verify signature"),
+        h("button", { type: "button", class: "button-outline small", onclick: () => DeskView.verify("genuine") }, "Verify signature"),
         h("button", { type: "button", class: "button-outline small", onclick: () => DeskView.downloadCertificate(sealed) }, "Download certificate"),
         h("button", { type: "button", class: "button-outline small", onclick: () => DeskView.desk.startNewFiling() }, "Start a new filing")),
-      result,
+      h("p", { class: `verify-result${genuine ? (genuine.valid ? " ok" : " bad") : ""}`, role: "status" }, genuine ? genuine.reason : ""),
     );
     void state;
   }
