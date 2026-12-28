@@ -26,7 +26,9 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
   any site through its action bridge.
 - **oaw-audit** (`tools/oaw-audit/`) runs 12 checks against the Open Agentic Website MVP
   profile 0.3 on a local folder or a live URL. PortDesk also runs it in the browser from
-  its **Spec Auditor** drawer.
+  its **Spec Auditor** drawer, with one-click chips for PortDesk, HarborQuote
+  (`harborquote-peer.pages.dev`), BeaconGrid (`keyrook-labs.github.io`) and Fieldcraft
+  (`fieldcraft-optical.pages.dev`).
 
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
@@ -39,9 +41,15 @@ After the recorded replay: HarborQuote's quote is attached, the filing is sealed
 ECDSA P-256, and the seal is stamped on Form PD-1. **Verify signature** recomputes the
 manifest's SHA-256 digest and runs `crypto.subtle.verify` with the certificate's public
 key. **Try a tampered copy** cuts the exporter-pays total by 20%, recomputes the digest so
-it matches, and shows that the signature still rejects it.
+it matches, and shows that the signature still rejects it. **Download certificate (.json)**
+saves `PD-….portdesk-seal.json`: the signed public manifest, its SHA-256 digest, the
+ECDSA P-256 signature and the public key as JWK and SPKI, with no tax ID, wholesale cost
+or margin floor. **Print Form PD-1** prints the sealed form on A4 without the controls.
+The Seal card's **Verify a certificate (.json)** checks any such file in the browser, before
+or after sealing, and names the failure: digest tampered, signature invalid, key swapped
+or missing fields.
 
-![Sealed PortDesk filing: crimson customs seal on Form PD-1, signature verified, tampered copy rejected, HarborQuote quote attached](docs_dev/screenshot-sealed.png)
+![Sealed PortDesk filing: crimson customs seal on Form PD-1, signature verified, tampered copy rejected, certificate download and print actions, HarborQuote quote attached](docs_dev/screenshot-sealed.png)
 
 ## Architecture
 
@@ -83,7 +91,7 @@ check C11 fails a network that leaks `sly_data` downstream.
 | `tools/oaw-audit/` | The auditor and its CLI |
 | `vendor/agentify-website/` | Official skill scripts: `build_network.mjs`, `serve_site.mjs`, templates |
 | `scripts/` | `serve.mjs`, `build-networks.mjs`, `build-pages.mjs`, `verify-all.mjs` |
-| `tests/` | 49 `node --test` tests |
+| `tests/` | 55 `node --test` tests |
 | `docs/` | GitHub Pages build output (`npm run build:pages`) |
 | `docs_dev/` | Screenshots, architecture diagram, demo script, Devpost text |
 
@@ -171,7 +179,7 @@ this machine. `npm run build:pages` replaces it with the hosted https URL.
 ## Verify
 
 ```sh
-npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 49 tests
+npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 55 tests
 npm test              # tests only
 npm run build:pages   # rebuild docs/ for GitHub Pages
 ```

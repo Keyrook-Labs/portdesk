@@ -605,7 +605,6 @@ export class ClearanceDesk {
       dataset: CustomsData.DATASET,
       exporter: CustomsData.EXPORTER.name,
       exporterTaxIdCommitment: Digest.sha256Hex(`portdesk-tax-id-v1\n${this.vault.values.taxId}\n${nonce}`),
-      commitmentNonce: nonce,
       declarant: declarant,
       lane: { origin: CustomsData.EXPORTER.originPort, destination: lane.port, country: this.filing.destination },
       incoterm: this.filing.incoterm,
@@ -639,7 +638,7 @@ export class ClearanceDesk {
       const nonce = Array.from(nonceBytes, byte => byte.toString(16).padStart(2, "0")).join("");
       const manifest = this.sealedManifest(check.declarant, nonce);
       const certificate = await CustomsSeal.sign(manifest, this.signingKey, this.clock().toISOString(), this.subtle);
-      this.sealed = { certificate, manifest, margin: this.lastPreview?.margin };
+      this.sealed = { certificate, manifest, margin: this.lastPreview?.margin, commitmentNonce: nonce };
     } finally {
       this.sealing = false;
     }
@@ -657,7 +656,7 @@ export class ClearanceDesk {
       note: "This is the exporter's pre-clearance seal, not a customs authority decision. Verify it with the Verify button on the page.",
       version: this.version,
       sly_data: {
-        private_seal_ledger: `Sealed for tax ID ${this.vault.values.taxId}; margin check ${this.sealed.margin ? this.sealed.margin.status : "n/a"}.`,
+        private_seal_ledger: `Sealed for tax ID ${this.vault.values.taxId} (private commitment nonce ${this.sealed.commitmentNonce}); margin check ${this.sealed.margin ? this.sealed.margin.status : "n/a"}.`,
       },
     };
   }

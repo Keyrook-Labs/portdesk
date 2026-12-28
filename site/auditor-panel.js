@@ -1,9 +1,9 @@
 // The Spec Auditor drawer: runs oaw-audit in this browser against this site, HarborQuote,
-// or any CORS-enabled Open Agentic Website, by URL. The auditor in vendor/oaw-audit is a
-// copy of tools/oaw-audit (npm run build:networks syncs it; a test checks they match).
+// or any CORS-enabled Open Agentic Website, by URL or with one of the quick-audit chips
+// (live sites on other HTTPS origins). The auditor in vendor/oaw-audit is a copy of
+// tools/oaw-audit (npm run build:networks syncs it; a test checks they match).
 // In a browser it reads the code without running it (static analysis).
 import { Auditor, UrlSource, toMarkdown } from "./vendor/oaw-audit/auditor.mjs";
-import { HarborQuoteClient } from "./harborquote-client.js";
 import { h } from "./desk-view.js";
 
 /**
@@ -12,14 +12,16 @@ import { h } from "./desk-view.js";
 export class AuditorPanel {
   static report = null;
 
-  static async open() {
+  static open() {
     const dialog = document.getElementById("auditor-drawer");
     const here = new URL("./", import.meta.url).href;
-    const peer = `${await HarborQuoteClient.base()}/`;
     const input = h("input", { id: "audit-url", type: "url", value: here, spellcheck: "false", "aria-label": "Site URL to audit" });
     const results = h("div", { id: "audit-results", "aria-live": "polite" });
     const run = async url => {
       input.value = url;
+      for (const chip of chips.querySelectorAll("button")) {
+        chip.setAttribute("aria-pressed", String(chip.dataset.url === url));
+      }
       results.replaceChildren(h("p", { class: "fine" }, `Auditing ${url} …`));
       try {
         const source = await UrlSource.resolve(url);
@@ -31,19 +33,37 @@ export class AuditorPanel {
     };
     const form = h("form", { class: "auditor-form", onsubmit: event => { event.preventDefault(); run(input.value.trim()); } },
       input, h("button", { type: "submit", class: "button-ink" }, "Audit"));
+    // One click audits a live Open Agentic Website on another origin.
+    const chips = h("div", { class: "audit-chips", role: "group", "aria-label": "Quick audit" },
+      h("span", { class: "audit-chips-label" }, "Quick audit"),
+      ...AuditorPanel.sites(here).map(site => h("button", { type: "button", class: "audit-chip", "data-url": site.url, title: site.url, "aria-pressed": "false", "aria-label": `${site.name} (${site.where})`, onclick: () => run(site.url) },
+        site.name, h("span", { class: "audit-chip-host" }, site.where))));
     dialog.replaceChildren(h("div", { class: "drawer-inner" },
       h("header", { class: "drawer-head" },
         h("div", {}, h("p", { class: "form-no" }, "oaw-audit 0.3 · community tool"), h("h2", { id: "auditor-heading" }, "Spec Auditor")),
         h("button", { type: "button", class: "button-outline small", onclick: () => dialog.close() }, "Close")),
       h("p", { class: "fine" }, "Twelve checks against the Open Agentic Web MVP profile 0.3 as the agentify-website skill builds it: manifest, network file, discovery parity, an unmodified runtime, the action bridge, callerOrigins on shared actions, guards on irreversible actions, leftovers and secrets, partner links and consent labels, grounding, the sly_data boundary and hosting headers. Any CORS-enabled site works."),
-      h("div", { class: "row" },
-        h("button", { type: "button", class: "button-outline small", onclick: () => run(here) }, "This site: PortDesk"),
-        h("button", { type: "button", class: "button-outline small", onclick: () => run(peer) }, "Partner: HarborQuote")),
       form,
+      chips,
       results,
     ));
     dialog.showModal();
     run(here);
+  }
+
+  /**
+   * The quick-audit sites: this desk and three live sites on other HTTPS origins.
+   *
+   * :param here: This site's folder URL.
+   * :return: [{name, where, url}].
+   */
+  static sites(here) {
+    return [
+      { name: "PortDesk", where: "this desk", url: here },
+      { name: "HarborQuote", where: "pages.dev", url: "https://harborquote-peer.pages.dev/" },
+      { name: "BeaconGrid", where: "github.io", url: "https://keyrook-labs.github.io/beacongrid/" },
+      { name: "Fieldcraft", where: "pages.dev", url: "https://fieldcraft-optical.pages.dev/" },
+    ];
   }
 
   /**

@@ -88,6 +88,15 @@ export class DeskView {
     $("seal-form").addEventListener("submit", DeskView.onSeal);
     $("preview-button").addEventListener("click", DeskView.onPreview);
     $("vault-edit").addEventListener("click", DeskView.openVault);
+    // Any downloaded certificate can be checked here, before or after sealing.
+    $("cert-file-button").addEventListener("click", () => $("cert-file").click());
+    $("cert-file").addEventListener("change", async event => {
+      const [file] = event.target.files;
+      if (file) {
+        await DeskView.verifyExternal(file);
+      }
+      event.target.value = "";
+    });
     // The mode picker decides what a quote request would send, so the lane and the
     // privacy boundary follow it before anything is requested.
     $("freight-mode").addEventListener("change", () => DeskView.render());
@@ -461,6 +470,10 @@ export class DeskView {
         h("div", { class: "proofs", role: "status" },
           checks.genuine ? DeskView.proofBadge(checks.genuine) : h("p", { class: "fine" }, "Verify recomputes the manifest digest and runs crypto.subtle.verify with the certificate's public key."),
           checks.tampered ? DeskView.proofBadge(checks.tampered) : null),
+        h("div", { class: "row seal-export" },
+          h("span", { class: "seal-export-label" }, "Certificate"),
+          h("button", { type: "button", class: "button-outline small", id: "download-seal", onclick: () => DeskView.downloadCertificate(sealed) }, "Download certificate (.json)"),
+          h("button", { type: "button", class: "button-outline small", id: "print-seal", onclick: () => DeskView.printForm(sealed) }, "Print Form PD-1")),
       ),
     );
     void state;
@@ -582,18 +595,86 @@ export class DeskView {
       ),
       h("div", { class: "row" },
         h("button", { type: "button", class: "button-outline small", onclick: () => DeskView.verify("genuine") }, "Verify signature"),
-        h("button", { type: "button", class: "button-outline small", onclick: () => DeskView.downloadCertificate(sealed) }, "Download certificate"),
+        h("button", { type: "button", class: "button-outline small", onclick: () => DeskView.downloadCertificate(sealed) }, "Download certificate (.json)"),
         h("button", { type: "button", class: "button-outline small", onclick: () => DeskView.desk.startNewFiling() }, "Start a new filing")),
       h("p", { class: `verify-result${genuine ? (genuine.valid ? " ok" : " bad") : ""}`, role: "status" }, genuine ? genuine.reason : ""),
     );
     void state;
   }
 
-  static downloadCertificate(sealed) {
-    const blob = new Blob([JSON.stringify({ certificate: sealed.certificate, manifest: sealed.manifest }, null, 2)], { type: "application/json" });
-    const link = h("a", { href: URL.createObjectURL(blob), download: `${sealed.certificate.filingId}.json` });
+  /**
+   * Save the sealed filing as a self-contained .portdesk-seal.json bundle. The bundle
+   * holds the signed public manifest and certificate only, never the confidential ledger.
+   *
+   * :param sealed: {certificate, manifest}.
+   */
+  static async downloadCertificate(sealed) {
+    const bundle = await CustomsSeal.exportBundle(sealed, DeskView.desk.subtle);
+    const blob = new Blob([`${JSON.stringify(bundle, null, 2)}\n`], { type: "application/json" });
+    const link = h("a", { href: URL.createObjectURL(blob), download: `${sealed.certificate.filingId}.portdesk-seal.json` });
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  /**
+   * Print the sealed Form PD-1 on A4 (the print style sheet hides the controls). The
+   * document title becomes the filing ID, so a saved PDF is named after it.
+   *
+   * :param sealed: {certificate, manifest}.
+   */
+  static printForm(sealed) {
+    const title = document.title;
+    document.title = `Form PD-1 ${sealed.certificate.filingId}`;
+    window.addEventListener("afterprint", () => { document.title = title; }, { once: true });
+    window.print();
+  }
+
+  /**
+   * Verify a .portdesk-seal.json file picked by the visitor, in this browser only.
+   *
+   * :param file: A File.
+   * :return: A promise of the check.
+   */
+  static async verifyExternal(file) {
+    const box = $("cert-check-result");
+    box.replaceChildren(h("p", { class: "fine" }, `Checking ${file.name} …`));
+    const check = file.size > 1024 * 1024
+      ? { valid: false, code: "malformed", reason: `The file is ${Math.round(file.size / 1024)} KB; a certificate is a few KB.` }
+      : await CustomsSeal.verifyBundle(await file.text(), DeskView.desk.subtle);
+    box.replaceChildren(DeskView.externalBadge(check, file.name));
+    return check;
+  }
+
+  /**
+   * The verdict card for an uploaded certificate.
+   *
+   * :param check: The result of CustomsSeal.verifyBundle().
+   * :param name: The file name.
+   * :return: An element.
+   */
+  static externalBadge(check, name) {
+    const causes = { malformed: "Not a certificate file", "missing-fields": "Missing fields", unsupported: "Unsupported algorithm", "digest-mismatch": "Digest tampered", "key-mismatch": "Public key swapped", "key-invalid": "Invalid public key", "signature-invalid": "Signature invalid" };
+    const at = `${new Date().toISOString().slice(11, 19)} UTC`;
+    const mark = check.valid ? s("path", { d: "M4 10.5l4 4 8-9" }) : s("path", { d: "M5 5l10 10M15 5L5 15" });
+    const body = [h("strong", {}, check.valid ? "External certificate verified" : "External certificate rejected")];
+    if (!check.valid) {
+      body.push(h("span", { class: "ext-cause" }, causes[check.code] || "Rejected"));
+    }
+    body.push(h("span", {}, `${check.reason} Checked ${at}.`));
+    if (check.valid) {
+      const m = check.manifest;
+      const row = (label, value) => [h("dt", {}, label), h("dd", { class: "mono" }, value)];
+      body.push(h("dl", { class: "kv ext-facts" },
+        ...row("Filing", check.filingId),
+        ...row("Declarant", String(m.declarant ?? "—")),
+        ...row("Lane", m.lane ? `${m.lane.origin} → ${m.lane.destination}` : "—"),
+        ...row("Exporter pays", String(m.totals?.totalPayable ?? "—")),
+        ...row("Incoterm", String(m.incoterm ?? "—"))));
+    }
+    body.push(h("span", { class: "ext-file mono" }, name));
+    return h("div", { class: `proof-badge external ${check.valid ? "genuine good" : "bad"}` },
+      s("svg", { class: "proof-mark", viewBox: "0 0 20 20", "aria-hidden": "true" }, mark),
+      h("p", {}, ...body));
   }
 
   /**

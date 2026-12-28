@@ -22,7 +22,10 @@ leaking the exporter's data, and only if someone can check that it really works 
 - **PortDesk** is an export clearance desk. It classifies cargo by HS code, estimates
   duties, fees and import VAT for five destinations under FOB, CIF or DDP, builds the
   documents checklist and seals a pre-clearance filing with an ECDSA P-256 signature over
-  a SHA-256 manifest digest.
+  a SHA-256 manifest digest. The sealed filing downloads as a `.portdesk-seal.json`
+  certificate (no private ledger values) and prints as Form PD-1 on A4. Anyone can check
+  such a file in PortDesk's Seal card, which re-hashes the manifest and runs
+  `crypto.subtle.verify` locally.
 - **HarborQuote** is a maritime freight desk: ocean lanes, an air rate card and port
   congestion, with three read-only actions shared with any site through its action bridge.
 - **Site to site.** PortDesk's agent asks HarborQuote's network for a quote. The visitor
@@ -31,7 +34,8 @@ leaking the exporter's data, and only if someone can check that it really works 
 - **Privacy.** The exporter's tax ID, wholesale costs and margin floor stay in `sly_data`.
   The visitor sees the private margin check. No model and no partner site does.
 - **oaw-audit.** A 12-check auditor for the Open Agentic Website MVP profile 0.3, as a CLI
-  and as a Spec Auditor drawer in PortDesk. Both sites pass 12/12.
+  and as a Spec Auditor drawer in PortDesk, with one-click chips that audit live sites on
+  `pages.dev` and `github.io`. Both sites pass 12/12.
 - **Recorded replay.** Judges without an API key can play back a recorded session against
   the real page actions and the real HarborQuote bridge.
 
@@ -52,7 +56,7 @@ version and total payable, and the page asks the visitor to confirm.
 ![Architecture](docs_dev/ARCHITECTURE.svg)
 
 `npm run verify` runs the official builder check (0 errors, 0 warnings), oaw-audit
-`--strict` on both sites and 49 tests.
+`--strict` on both sites and their Pages builds, and 55 tests.
 
 ## Challenges
 

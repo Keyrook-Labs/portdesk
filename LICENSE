@@ -19,11 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Third-party code keeps its own license:
-
-- site/runtime/, peer/runtime/ and vendor/agentify-website/ are the official
-  Open Agentic Web runtime and agentify-website skill files, unmodified.
-  See site/runtime/LICENSE.txt and vendor/agentify-website/LICENSE (Apache 2.0).

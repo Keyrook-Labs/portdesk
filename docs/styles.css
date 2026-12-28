@@ -346,6 +346,23 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .verify-result.ok { color: var(--teal); }
 .verify-result.bad { color: var(--crimson); }
 
+.seal-export { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #E2C9C4; }
+.seal-export-label { font: italic 12.5px var(--serif); color: #8E2620; margin-right: 2px; }
+
+/* Verify a certificate file ------------------------------------------------------- */
+.cert-check { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--rule-strong); }
+.cert-check-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cert-check-head .fine { margin: 0; max-width: 200px; line-height: 1.35; }
+.cert-check-head code { font-size: 0.95em; }
+.cert-check-result:not(:empty) { margin-top: 9px; }
+.cert-check-result .fine { margin: 0; }
+.proof-badge.external p { display: grid; gap: 3px; min-width: 0; }
+.proof-badge.external strong { font-family: var(--serif); font-size: 14px; }
+.ext-cause { justify-self: start; font: 600 10px/1 var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--crimson) !important; border: 1px solid var(--crimson); border-radius: 2px; padding: 3px 5px; }
+.kv.ext-facts { grid-template-columns: 82px 1fr; font-size: 11.5px; margin: 4px 0 1px; padding-top: 5px; border-top: 1px solid #B9D8D1; }
+.kv.ext-facts dt { color: #3D6B64; }
+.ext-file { font-size: 10.5px; color: var(--ink-3) !important; overflow-wrap: anywhere; }
+
 /* Assistant ------------------------------------------------------------------------ */
 .assistant { width: min(1200px, calc(100% - 40px)); margin: 18px auto 0; padding: 16px 0 0; }
 .assistant > .sheet-head { border-bottom: 3px double var(--ink); }
@@ -430,6 +447,16 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
 .drawer-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 3px double var(--ink); padding-bottom: 10px; margin-bottom: 12px; }
 .auditor-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 10px 0; }
 .auditor-form input { font-family: var(--mono); font-size: 12px; }
+.audit-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: -2px 0 12px; }
+.audit-chips-label { grid-column: 1 / -1; font: italic 12px var(--serif); color: var(--ink-3); }
+.audit-chip {
+  display: grid; gap: 3px; justify-items: start; text-align: left; min-width: 0;
+  font: 600 12px/1.1 var(--sans); color: var(--ink); background: var(--card); cursor: pointer;
+  border: 1px solid var(--rule-strong); border-top: 2px solid var(--rule-strong); border-radius: 2px; padding: 6px 9px 7px;
+}
+.audit-chip:hover { border-color: var(--ink); }
+.audit-chip-host { font: 400 10.5px/1 var(--mono); color: var(--ink-3); }
+.audit-chip[aria-pressed="true"] { border-color: var(--teal); border-top-color: var(--teal); background: var(--wash-teal); }
 .audit-summary { display: flex; gap: 14px; align-items: baseline; margin: 12px 0 8px; }
 .audit-score { font: 600 30px var(--mono); }
 .audit-table td { font-size: 12px; }
@@ -462,4 +489,41 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
   .route-node.to .route-code, .route-node.to .route-name { grid-column: 2; }
   .assistant-review dl { grid-template-columns: 1fr; gap: 0; }
   .assistant-review dd { margin-bottom: 8px; }
+}
+
+/* Print: Form PD-1 on A4 ---------------------------------------------------------- */
+.print-only { display: none; }
+@page { size: A4; margin: 14mm 13mm 16mm; }
+@media print {
+  html, body { background: #fff; }
+  body { font-size: 10.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .protocol-bar, .sections, .replay-strip, .assistant, dialog, #freight, #ledger, #decision,
+  #add-line-form, #seal-form, #preview-box, #cert-check, .seal-band .row, .proofs, #stamp-box .row,
+  #stamp-box .verify-result, .colophon p:last-child, .icon-button, .route-strip { display: none !important; }
+  .print-only { display: block; }
+  /* A4 is narrower than the small-screen breakpoints: keep the desktop form layout. */
+  .masthead { width: auto; padding: 0 0 8px; flex-direction: row; align-items: flex-end; }
+  .filing-meta { grid-template-columns: repeat(4, auto); gap: 2px 16px; }
+  .filing-meta dd { grid-row: 2; font-size: 9pt; white-space: nowrap; }
+  .tagline { font-size: 9pt; }
+  .seal-band { grid-template-columns: 150px minmax(0, 1fr); justify-items: stretch; gap: 14px; padding: 6px 12px; }
+  .customs-stamp { width: 140px; height: 140px; }
+  .bl-grid { grid-template-columns: 1fr 0.85fr 1.35fr 1.35fr 1.15fr; }
+  .bl-field { border-bottom: 0; }
+  .qty { border: 0; padding: 0; background: none; width: auto; max-width: 70px; }
+  .ledger thead { display: table-header-group; }
+  .desk { display: block; width: auto; margin: 0; }
+  .col-main, .col-side { display: block; }
+  .sheet, .card { box-shadow: none; border: 1px solid var(--rule-strong); margin: 0 0 5mm; padding: 4mm 5mm; break-inside: avoid-page; }
+  #manifest { break-inside: auto; }
+  #duties { break-before: auto; }
+  .seal-band { break-inside: avoid; background: #fff; border-color: #D9B8B2; }
+  .customs-stamp, .customs-stamp.fresh { animation: none; }
+  .print-note { margin: 0 0 4mm; font: italic 9pt/1.4 var(--serif); color: var(--ink-2); }
+  .ledger { font-size: 9.5pt; }
+  .ledger tr { break-inside: avoid; }
+  .hash { font-size: 8pt; }
+  .bl-field select { appearance: none; border: 0; padding: 0; font-weight: 600; }
+  .colophon { width: auto; margin: 4mm 0 0; padding: 3mm 0 0; font-size: 8.5pt; }
+  a { text-decoration: none; }
 }

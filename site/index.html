@@ -51,6 +51,7 @@
             <div id="route-strip" class="route-strip" role="img" aria-label="Shipping lane"></div>
           </header>
           <div id="seal-band" class="seal-band" hidden></div>
+          <p class="print-only print-note">Printed copy of Form PD-1. The exporter's own pre-clearance seal, not a customs authority decision. To verify it, open the matching <code>.portdesk-seal.json</code> with “Verify a certificate” on PortDesk, or recompute SHA-256 over the canonical manifest and check the ECDSA P-256 signature with its public key.</p>
           <div class="bl-grid" id="bl-fields"></div>
           <table class="ledger cargo" id="cargo-table">
             <caption class="visually-hidden">Cargo lines</caption>
@@ -161,6 +162,14 @@
           </form>
           <div id="preview-box" class="preview-box" hidden></div>
           <div id="stamp-box" hidden></div>
+          <div id="cert-check" class="cert-check">
+            <div class="cert-check-head">
+              <p class="fine">Received a <code>.portdesk-seal.json</code>? It is read in this browser and never uploaded.</p>
+              <input type="file" id="cert-file" accept=".json,application/json" tabindex="-1" aria-hidden="true" hidden>
+              <button type="button" id="cert-file-button" class="button-outline small">Verify a certificate (.json)</button>
+            </div>
+            <div id="cert-check-result" class="cert-check-result" role="status" aria-live="polite"></div>
+          </div>
         </section>
       </div>
     </main>
