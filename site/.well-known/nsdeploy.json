@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "portdesk",
+      "front_man": "portdesk_desk",
+      "aliases": [
+        "portdesk",
+        "portdesk_desk"
+      ],
+      "url": "portdesk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

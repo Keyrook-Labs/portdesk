@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="PortDesk: an open agentic export clearance desk. HS classification, duties, fees and VAT by destination and Incoterm, a HarborQuote freight quote, and an ECDSA-signed pre-clearance seal.">
+    <title>PortDesk · Export Clearance Desk</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="app.js"></script>
+    <script type="module" src="site.js"></script>
+    <script type="module" src="harborquote-client.js"></script>
+    <script type="module" src="sandbox-replay.js"></script>
+    <script type="module" src="auditor-panel.js"></script>
+  </head>
+  <body>
+    <div class="protocol-bar">
+      <span>Open Agentic Website · MVP profile 0.3</span>
+      <span>Network <code>portdesk</code> · front agent <code>portdesk_desk</code></span>
+      <span>Partner <a id="harborquote-link" href="https://ngominhphuong.github.io/portdesk/peer/">HarborQuote Freight Desk</a></span>
+    </div>
+    <header class="masthead">
+      <div class="wordmark">
+        <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 26h24l-4 6H12z M20 8v16 M20 9l9 12H20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        <div>
+          <p class="brand">PortDesk</p>
+          <p class="tagline">Export Clearance Desk · Cat Lai, Ho Chi Minh City</p>
+        </div>
+      </div>
+      <dl class="filing-meta" id="filing-meta" aria-label="Filing status"></dl>
+    </header>
+    <nav class="sections" aria-label="Sections">
+      <a href="#manifest">Manifest</a>
+      <a href="#duties">Duties &amp; landed cost</a>
+      <a href="#freight">Freight</a>
+      <a href="#documents">Documents</a>
+      <a href="#seal">Seal</a>
+      <a href="#assistant">Assistant</a>
+      <button type="button" id="open-auditor" class="nav-button">Spec Auditor</button>
+    </nav>
+    <aside class="replay-strip" aria-label="Recorded replay">
+      <p><strong>No API key at hand?</strong> Run the recorded replay: a deterministic sandbox that plays back the assistant's tool calls against this page's real operations and HarborQuote's real action bridge. You still answer the consent card and the seal dialog yourself.</p>
+      <button type="button" id="replay-start-top" class="button-outline">Run the recorded replay</button>
+    </aside>
+    <main class="desk">
+      <div class="col-main">
+        <section id="manifest" class="sheet" aria-labelledby="manifest-heading">
+          <header class="sheet-head">
+            <p class="form-no">Form PD-1 · Bill of lading manifest</p>
+            <h1 id="manifest-heading">Export filing <span id="filing-state" class="state-tag">Draft</span></h1>
+          </header>
+          <div class="bl-grid" id="bl-fields"></div>
+          <table class="ledger cargo" id="cargo-table">
+            <caption class="visually-hidden">Cargo lines</caption>
+            <thead><tr><th scope="col">SKU</th><th scope="col">Description</th><th scope="col">HS</th><th scope="col" class="num">Qty</th><th scope="col" class="num">Unit</th><th scope="col" class="num">Value</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+            <tbody id="cargo-rows"></tbody>
+          </table>
+          <form id="add-line-form" class="add-line">
+            <label for="add-sku">Add cargo</label>
+            <select id="add-sku" name="sku"></select>
+            <label for="add-qty" class="visually-hidden">Quantity</label>
+            <input id="add-qty" name="quantity" type="number" min="1" max="100000" step="1" value="100" inputmode="numeric">
+            <button type="submit" class="button-ink">Add line</button>
+            <p id="cargo-error" class="form-error" role="alert"></p>
+          </form>
+          <div class="cube" id="cube"></div>
+        </section>
+
+        <section id="duties" class="sheet" aria-labelledby="duties-heading">
+          <header class="sheet-head">
+            <p class="form-no">Schedule D · Tariff dataset <span id="dataset-id"></span></p>
+            <h2 id="duties-heading">Duties &amp; landed cost</h2>
+          </header>
+          <table class="ledger" id="duty-table">
+            <caption class="visually-hidden">Duty by line</caption>
+            <thead><tr><th scope="col">Line</th><th scope="col">HS</th><th scope="col">Rate</th><th scope="col" class="num">Customs value</th><th scope="col" class="num">Duty</th><th scope="col" class="num">Import VAT</th></tr></thead>
+            <tbody id="duty-rows"></tbody>
+          </table>
+          <table class="ledger breakdown" id="breakdown-table">
+            <caption class="visually-hidden">Who pays what under the Incoterm</caption>
+            <thead><tr><th scope="col">Charge</th><th scope="col">Paid by</th><th scope="col" class="num">Amount</th></tr></thead>
+            <tbody id="breakdown-rows"></tbody>
+            <tfoot><tr><th scope="row" colspan="2" id="payable-label">Exporter pays</th><td class="num total" id="payable-total">—</td></tr></tfoot>
+          </table>
+          <p class="fine" id="duty-note"></p>
+        </section>
+      </div>
+
+      <div class="col-side">
+        <section id="freight" class="card" aria-labelledby="freight-heading">
+          <header class="card-head"><h2 id="freight-heading">Freight</h2><span class="via">via HarborQuote action bridge</span></header>
+          <div id="freight-body"></div>
+          <form id="freight-form" class="freight-form">
+            <label for="freight-mode">Mode</label>
+            <select id="freight-mode" name="mode">
+              <option value="OCEAN">Ocean, full container</option>
+              <option value="LCL">Ocean, LCL consolidation</option>
+              <option value="AIR">Air freight</option>
+            </select>
+            <button type="submit" class="button-ink" id="freight-request">Request quote</button>
+          </form>
+          <p id="freight-error" class="form-error" role="alert"></p>
+          <details class="peer-config">
+            <summary>Partner address</summary>
+            <label for="peer-base">HarborQuote site folder</label>
+            <input id="peer-base" type="url" spellcheck="false">
+            <p class="fine">Published network: <code id="peer-network"></code>. The page's own button uses this folder; the assistant uses the published network URL.</p>
+          </details>
+        </section>
+
+        <section id="documents" class="card" aria-labelledby="documents-heading">
+          <header class="card-head"><h2 id="documents-heading">Documents</h2><span class="via" id="documents-count"></span></header>
+          <p class="fine">Only you can mark a document as on file. The assistant cannot.</p>
+          <ul id="document-list" class="checklist"></ul>
+        </section>
+
+        <section id="ledger" class="card confidential" aria-labelledby="ledger-heading">
+          <header class="card-head"><h2 id="ledger-heading">Confidential ledger</h2><span class="via mono">sly_data · never shared</span></header>
+          <dl class="ledger-rows" id="vault-rows"></dl>
+          <button type="button" id="vault-edit" class="button-outline small">Edit private values</button>
+        </section>
+
+        <section id="seal" class="card" aria-labelledby="seal-heading">
+          <header class="card-head"><h2 id="seal-heading">Seal</h2><span class="via mono">ECDSA P-256 · SHA-256</span></header>
+          <form id="seal-form" class="seal-form">
+            <label for="declarant">Declarant's full name</label>
+            <input id="declarant" name="declarantName" autocomplete="name" maxlength="80" required>
+            <label class="check" for="ack-margin"><input id="ack-margin" type="checkbox"> Accept a margin guardrail warning</label>
+            <div class="row">
+              <button type="button" id="preview-button" class="button-outline">Preview filing</button>
+              <button type="submit" id="seal-button" class="button-crimson">Seal filing</button>
+            </div>
+            <p id="seal-error" class="form-error" role="alert"></p>
+          </form>
+          <div id="preview-box" class="preview-box" hidden></div>
+          <div id="stamp-box" hidden></div>
+        </section>
+      </div>
+    </main>
+
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <header class="sheet-head">
+        <p class="form-no">Neuro SAN network · runs in your browser on your own key</p>
+        <h2 id="assistant-heading">Ask PortDesk</h2>
+      </header>
+      <div class="assistant-layout">
+        <div class="assistant-main">
+          <p>Ask about HS codes, duty rates and documents, change the manifest, get a HarborQuote freight quote, and seal the filing. Bring a Mozilla Otari, OpenRouter, OpenAI or Anthropic key in the settings below.</p>
+          <p class="assistant-note">Your messages and this page's public filing data go to the LLM provider you choose in the settings below. Private costs, margin and tax ID never do. You confirm the seal, and every contact with HarborQuote, before it happens.</p>
+          <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+          <div id="agent-app">
+            <div data-ns-slot="header"></div>
+            <div class="assistant-panels">
+              <div data-ns-slot="chat"></div>
+              <div data-ns-slot="agents"></div>
+            </div>
+            <div data-ns-slot="settings"></div>
+          </div>
+        </div>
+        <aside class="replay card" id="replay" aria-labelledby="replay-heading">
+          <header class="card-head"><h2 id="replay-heading">Recorded replay</h2><span class="via mono">deterministic sandbox</span></header>
+          <p class="fine">Plays back the tool calls of a recorded PortDesk session. No model runs; each call is executed live through the runtime's action registry and HarborQuote's bridge.</p>
+          <ol id="replay-steps" class="replay-steps"></ol>
+          <button type="button" id="replay-start" class="button-ink">Run the recorded replay</button>
+        </aside>
+      </div>
+    </section>
+
+    <footer class="colophon">
+      <p>PortDesk is a demonstration desk for a fictional exporter, Lotus Bay Trading Co., Ltd. Tariff rates are an indicative schedule (dataset <span id="footer-dataset"></span>); verify them against the destination's official tariff before filing. The seal is the exporter's own pre-clearance certificate, not a customs authority decision.</p>
+      <p><a href="agent-manifest.json">agent-manifest.json</a> · <a href="portdesk.network.json">portdesk.network.json</a> · <a href="bridge/action-bridge.html">action bridge</a> · <a href=".well-known/nsdeploy.json">.well-known</a></p>
+    </footer>
+
+    <dialog id="auditor-drawer" class="drawer" aria-labelledby="auditor-heading"></dialog>
+    <dialog id="vault-dialog" class="sheet-dialog" aria-labelledby="vault-heading"></dialog>
+    <dialog id="consent-dialog" class="sheet-dialog" aria-labelledby="consent-heading"></dialog>
+  </body>
+</html>

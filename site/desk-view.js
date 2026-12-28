@@ -1,0 +1,376 @@
+// Renders App.page into the page and wires the page's own controls to the same
+// operations the assistant calls. Built with DOM methods only (no innerHTML), so it works
+// under a Trusted Types policy.
+import { CustomsData } from "./customs-data.js";
+import { CustomsEngine } from "./customs-engine.js";
+
+/**
+ * Create an element with properties and children.
+ *
+ * :param tag: The tag name.
+ * :param props: Properties; "class" sets className, "on*" adds listeners, others attributes.
+ * :param children: Strings or nodes.
+ * :return: The element.
+ */
+export function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === null || value === undefined || value === false) {
+      continue;
+    }
+    if (key === "class") {
+      node.className = value;
+    } else if (key.startsWith("on") && typeof value === "function") {
+      node.addEventListener(key.slice(2), value);
+    } else if (key in node && typeof value !== "string") {
+      node[key] = value;
+    } else {
+      node.setAttribute(key, value === true ? "" : String(value));
+    }
+  }
+  for (const child of children.flat()) {
+    if (child !== null && child !== undefined && child !== false) {
+      node.append(child instanceof Node ? child : String(child));
+    }
+  }
+  return node;
+}
+
+const $ = id => document.getElementById(id);
+
+/**
+ * The PortDesk view.
+ */
+export class DeskView {
+  /**
+   * Render now, re-render on every change, and wire the controls.
+   *
+   * :param desk: App.page.
+   */
+  static mount(desk) {
+    DeskView.desk = desk;
+    $("add-sku").replaceChildren(...CustomsData.SKUS.map(sku => h("option", { value: sku.id }, `${sku.id} — ${sku.name}`)));
+    $("dataset-id").textContent = CustomsData.DATASET;
+    $("footer-dataset").textContent = CustomsData.DATASET;
+    $("add-line-form").addEventListener("submit", DeskView.onAddLine);
+    $("seal-form").addEventListener("submit", DeskView.onSeal);
+    $("preview-button").addEventListener("click", DeskView.onPreview);
+    $("vault-edit").addEventListener("click", DeskView.openVault);
+    desk.subscribe(() => DeskView.render());
+    DeskView.render();
+  }
+
+  static render() {
+    const desk = DeskView.desk;
+    const state = desk.getExportState();
+    DeskView.renderMeta(state);
+    DeskView.renderFields(state);
+    DeskView.renderCargo(state);
+    DeskView.renderComputed(state);
+    DeskView.renderFreight(state);
+    DeskView.renderDocuments(state);
+    DeskView.renderVault();
+    DeskView.renderSeal(state);
+  }
+
+  static renderMeta(state) {
+    const item = (label, value, cls) => [h("dt", {}, label), h("dd", { class: cls }, value)];
+    $("filing-meta").replaceChildren(
+      ...item("Filing", state.seal ? state.seal.filingId : "PD-DRAFT", "mono"),
+      ...item("Version", `v${state.version}`, "mono"),
+      ...item("Today", state.todayLabel),
+      ...item("Lane", `VNCLI → ${state.destinationPort.split(" ")[0]}`, "mono"),
+    );
+    const tag = $("filing-state");
+    tag.textContent = state.status === "sealed" ? "Sealed" : "Draft";
+    tag.classList.toggle("sealed", state.status === "sealed");
+  }
+
+  static renderFields(state) {
+    const desk = DeskView.desk;
+    const locked = state.status === "sealed";
+    const field = (label, ...control) => h("div", { class: "bl-field" }, h("span", { class: "bl-label" }, label), ...control);
+    const destination = h("select", { id: "destination", disabled: locked, onchange: event => DeskView.apply({ destination: event.target.value }, "cargo-error") },
+      ...Object.entries(CustomsData.DESTINATIONS).map(([key, lane]) => h("option", { value: key, selected: key === state.destination }, `${key} · ${lane.portName}`)));
+    const incoterms = h("div", { class: "segmented", role: "radiogroup", "aria-label": "Incoterm" },
+      ...["FOB", "CIF", "DDP"].map(term => h("label", { class: term === state.incoterm ? "on" : "" },
+        h("input", { type: "radio", name: "incoterm", value: term, checked: term === state.incoterm, disabled: locked, onchange: () => DeskView.apply({ incoterm: term }, "cargo-error") }), term)));
+    const lane = CustomsData.DESTINATIONS[state.destination];
+    const claim = h("label", { class: "check" },
+      h("input", { type: "checkbox", checked: state.claimPreference, disabled: locked || !lane.fta, onchange: event => DeskView.apply({ claimPreference: event.target.checked }, "cargo-error") }),
+      lane.fta ? `Claim ${lane.fta} rates` : "No agreement with the US");
+    const destinationLabel = h("label", { for: "destination", class: "bl-label" }, "Destination");
+    $("bl-fields").replaceChildren(
+      field("Shipper", h("span", { class: "bl-value" }, state.exporter.name), h("span", { class: "bl-sub" }, state.exporter.city)),
+      field("Port of loading", h("span", { class: "bl-value mono" }, "VNCLI"), h("span", { class: "bl-sub" }, CustomsData.EXPORTER.originPortName)),
+      h("div", { class: "bl-field" }, destinationLabel, destination, h("span", { class: "bl-sub" }, `${lane.port} · valuation basis ${state.valuationBasis}`)),
+      field("Incoterm 2020", incoterms, h("span", { class: "bl-sub" }, state.incotermMeaning)),
+      field("Preference", claim, h("span", { class: "bl-sub" }, lane.fta ? lane.originDoc : "MFN rates apply")),
+    );
+    void desk;
+  }
+
+  static renderCargo(state) {
+    const locked = state.status === "sealed";
+    const rows = state.lines.map(line => h("tr", {},
+      h("td", { class: "mono" }, line.sku),
+      h("td", {}, line.name, h("span", { class: "row-sub" }, line.temperature)),
+      h("td", { class: "mono" }, line.hsCode),
+      h("td", { class: "num" }, h("input", {
+        type: "number", min: "0", max: "100000", step: "1", value: String(line.quantity), class: "qty", disabled: locked,
+        "aria-label": `Quantity of ${line.sku}`,
+        onchange: event => DeskView.apply({ lines: [{ sku: line.sku, quantity: Number.parseInt(event.target.value, 10) || 0 }] }, "cargo-error"),
+      }), h("span", { class: "row-sub" }, line.unit)),
+      h("td", { class: "num mono" }, line.unitPrice),
+      h("td", { class: "num mono" }, line.lineValue),
+      h("td", {}, h("button", { type: "button", class: "icon-button", disabled: locked, "aria-label": `Remove ${line.sku}`, onclick: () => DeskView.apply({ lines: [{ sku: line.sku, quantity: 0 }] }, "cargo-error") }, "×")),
+    ));
+    if (!rows.length) {
+      rows.push(h("tr", {}, h("td", { colspan: "7", class: "empty" }, "No cargo on this manifest yet.")));
+    }
+    $("cargo-rows").replaceChildren(...rows);
+    $("add-line-form").hidden = locked;
+    const cube = $("cube");
+    if (state.shipment.problem) {
+      cube.replaceChildren(h("p", { class: "form-error" }, state.shipment.problem));
+      return;
+    }
+    const plan = state.shipment.cubeEstimate;
+    const bar = (label, pct) => h("div", { class: "meter" },
+      h("span", { class: "meter-label" }, label),
+      h("span", { class: "meter-track" }, h("span", { class: "meter-fill", style: `width:${Math.min(100, pct)}%` })),
+      h("span", { class: "meter-value mono" }, `${pct}%`));
+    cube.replaceChildren(
+      h("p", { class: "cube-line" },
+        h("span", { class: "mono" }, `${state.shipment.grossKg.toLocaleString("en-US")} kg`), " gross · ",
+        h("span", { class: "mono" }, `${state.shipment.volumeM3} m³`), ` · ${state.shipment.cargoClass} cargo · cube estimate `,
+        h("strong", {}, `${plan.count} × ${plan.equipmentLabel}`)),
+      bar("Volume", plan.volumeUsePct),
+      bar("Payload", plan.weightUsePct),
+    );
+  }
+
+  static renderComputed(state) {
+    const desk = DeskView.desk;
+    const computed = CustomsEngine.compute(desk.filing);
+    $("duty-rows").replaceChildren(...computed.lines.map(line => h("tr", {},
+      h("td", {}, h("span", { class: "mono" }, line.sku), h("span", { class: "row-sub" }, `${line.quantity.toLocaleString("en-US")} × ${line.unit}`)),
+      h("td", { class: "mono" }, line.hsCode),
+      h("td", {}, h("span", { class: "mono" }, line.rate), h("span", { class: "row-sub" }, line.rateBasis)),
+      h("td", { class: "num mono" }, line.customsValue),
+      h("td", { class: "num mono" }, line.duty),
+      h("td", { class: "num mono" }, line.importVat),
+    )));
+    $("breakdown-rows").replaceChildren(...computed.breakdown.map(row => h("tr", { class: row.paidBy === "exporter" ? "mine" : "theirs" },
+      h("td", {}, row.item),
+      h("td", {}, h("span", { class: `payer ${row.paidBy}` }, row.paidBy)),
+      h("td", { class: "num mono" }, row.amount),
+    )));
+    $("payable-label").textContent = `Exporter pays under ${state.incoterm}`;
+    $("payable-total").textContent = state.freightQuote ? computed.totalPayable : "needs a freight quote";
+    $("payable-total").classList.toggle("pending", !state.freightQuote);
+    $("duty-note").textContent = `${state.valuationBasis === "CIF" ? "Duty is assessed on the CIF value: goods plus freight and insurance, spread by line value." : "US duty is assessed on the FOB transaction value; MPF and HMF are on the same value."} Goods value ${computed.goodsValue}.`;
+  }
+
+  static renderFreight(state) {
+    const quote = state.freightQuote;
+    const body = $("freight-body");
+    if (!quote) {
+      body.replaceChildren(h("p", { class: "empty" }, "No freight quote attached. Request one: PortDesk sends only the lane, mode, cargo class, weight and volume."));
+      return;
+    }
+    const row = (label, value) => [h("dt", {}, label), h("dd", { class: "mono" }, value)];
+    body.replaceChildren(
+      h("p", { class: "quote-id mono" }, quote.quoteId, h("span", { class: quote.fitsFiling ? "badge ok" : "badge warn" }, quote.fitsFiling ? "digest verified" : "stale")),
+      h("dl", { class: "kv" },
+        ...row("Lane", quote.lane),
+        ...row("Equipment", quote.equipment),
+        ...row("Carrier", quote.carrier),
+        ...row("Origin", quote.originCharges),
+        ...row("Main freight", quote.mainFreight),
+        ...row("Destination", quote.destinationCharges),
+        ...row("Transit", `${quote.transitDays} d + ${quote.congestionBufferDays} d buffer`),
+        ...row("Valid until", quote.validUntil),
+        ...row("Source", quote.source === "page" ? "page button" : "assistant"),
+      ),
+      ...quote.problems.map(problem => h("p", { class: "form-error" }, problem)),
+    );
+  }
+
+  static renderDocuments(state) {
+    const locked = state.status === "sealed";
+    const docs = DeskView.desk.documents();
+    $("documents-count").textContent = `${docs.filter(doc => doc.onFile).length} of ${docs.length} on file`;
+    $("document-list").replaceChildren(...docs.map(doc => h("li", {},
+      h("label", { class: "check" },
+        h("input", { type: "checkbox", checked: doc.onFile, disabled: locked, onchange: event => DeskView.desk.attestDocument(doc.id, event.target.checked) }),
+        h("span", {}, doc.title, h("span", { class: "row-sub" }, doc.reasons[0] + (doc.reasons.length > 1 ? ` (+${doc.reasons.length - 1})` : "")))),
+    )));
+  }
+
+  static renderVault() {
+    const desk = DeskView.desk;
+    const computed = CustomsEngine.compute(desk.filing);
+    const margin = CustomsEngine.marginCheck(desk.filing, computed, desk.vault.values);
+    const ready = Boolean(desk.filing.freightQuote);
+    $("vault-rows").replaceChildren(
+      h("dt", {}, "Exporter tax ID"), h("dd", { class: "mono" }, desk.vault.maskedTaxId()),
+      h("dt", {}, "Wholesale unit costs"), h("dd", {}, `${Object.keys(desk.vault.values.unitCostCents).length} SKUs, hidden`),
+      h("dt", {}, "Margin floor"), h("dd", { class: "mono" }, "hidden"),
+      h("dt", {}, "Guardrail"), h("dd", {}, ready
+        ? h("span", { class: margin.status === "pass" ? "badge ok" : "badge warn" }, margin.status === "pass" ? "pass" : "warn")
+        : h("span", { class: "badge" }, "after freight")),
+    );
+  }
+
+  static renderSeal(state) {
+    const sealed = DeskView.desk.sealed;
+    $("seal-form").hidden = Boolean(sealed);
+    const stamp = $("stamp-box");
+    if (!sealed) {
+      stamp.hidden = true;
+      stamp.replaceChildren();
+      return;
+    }
+    $("preview-box").hidden = true;
+    const cert = sealed.certificate;
+    const result = h("p", { class: "verify-result", role: "status" });
+    stamp.hidden = false;
+    stamp.replaceChildren(
+      h("div", { class: "stamp", "aria-label": "Customs seal" },
+        h("span", { class: "stamp-top" }, "Pre-cleared for export"),
+        h("span", { class: "stamp-id mono" }, cert.filingId),
+        h("span", { class: "stamp-date mono" }, cert.signedAt.slice(0, 10)),
+        h("span", { class: "stamp-bottom" }, "PortDesk · ECDSA P-256")),
+      h("dl", { class: "kv cert" },
+        h("dt", {}, "Declarant"), h("dd", {}, sealed.manifest.declarant),
+        h("dt", {}, "Exporter pays"), h("dd", { class: "mono" }, sealed.manifest.totals.totalPayable),
+        h("dt", {}, "Manifest SHA-256"), h("dd", { class: "mono hash" }, cert.manifestDigest),
+        h("dt", {}, "Signature"), h("dd", { class: "mono hash" }, cert.signature),
+        h("dt", {}, "Public key (x)"), h("dd", { class: "mono hash" }, cert.publicKey.x),
+      ),
+      h("div", { class: "row" },
+        h("button", { type: "button", class: "button-outline small", onclick: async () => { const check = await DeskView.desk.verifySeal(); result.textContent = check.reason; result.className = `verify-result ${check.valid ? "ok" : "bad"}`; } }, "Verify signature"),
+        h("button", { type: "button", class: "button-outline small", onclick: () => DeskView.downloadCertificate(sealed) }, "Download certificate"),
+        h("button", { type: "button", class: "button-outline small", onclick: () => DeskView.desk.startNewFiling() }, "Start a new filing")),
+      result,
+    );
+    void state;
+  }
+
+  static downloadCertificate(sealed) {
+    const blob = new Blob([JSON.stringify({ certificate: sealed.certificate, manifest: sealed.manifest }, null, 2)], { type: "application/json" });
+    const link = h("a", { href: URL.createObjectURL(blob), download: `${sealed.certificate.filingId}.json` });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+
+  /**
+   * Run add_or_update_cargo from the page and show its refusal next to the control.
+   *
+   * :param args: The operation's arguments.
+   * :param errorId: The id of the error line.
+   * :return: The operation's result.
+   */
+  static apply(args, errorId) {
+    const result = DeskView.desk.addOrUpdateCargo(args);
+    $(errorId).textContent = result.ok ? "" : result.reason;
+    if (!result.ok) {
+      DeskView.render();
+    }
+    return result;
+  }
+
+  static onAddLine(event) {
+    event.preventDefault();
+    const sku = $("add-sku").value;
+    const quantity = Number.parseInt($("add-qty").value, 10);
+    const existing = DeskView.desk.filing.lines.find(line => line.sku === sku);
+    const result = DeskView.apply({ lines: [{ sku, quantity: (existing ? existing.quantity : 0) + (quantity || 0) }] }, "cargo-error");
+    if (result.ok) {
+      $("add-qty").value = "100";
+    }
+  }
+
+  static onPreview() {
+    const preview = DeskView.desk.previewClearanceFiling();
+    const box = $("preview-box");
+    box.hidden = false;
+    const items = [
+      h("p", { class: preview.ready ? "preview-head ok" : "preview-head warn" }, preview.ready ? `Ready to seal · v${preview.version}` : "Not ready to seal"),
+    ];
+    if (preview.blockers) {
+      items.push(h("ul", { class: "blockers" }, ...preview.blockers.map(text => h("li", {}, text))));
+    }
+    if (preview.totalPayable) {
+      items.push(h("p", { class: "mono" }, `Exporter pays ${preview.totalPayable} under ${preview.incoterm}; import duties ${preview.importDuties}`));
+    }
+    if (preview.sly_data) {
+      items.push(h("p", { class: "private-note" }, h("strong", {}, "Private to you: "), preview.sly_data.private_margin_check));
+    }
+    box.replaceChildren(...items);
+  }
+
+  static async onSeal(event) {
+    event.preventDefault();
+    const desk = DeskView.desk;
+    const preview = desk.previewClearanceFiling();
+    const args = {
+      expectedVersion: preview.version,
+      expectedTotalPayableUsd: preview.totalPayableUsd || 0,
+      declarantName: $("declarant").value,
+      acknowledgeMarginWarning: $("ack-margin").checked,
+    };
+    const check = desk.checkSeal(args);
+    if (!check.ok) {
+      $("seal-error").textContent = check.reason;
+      return;
+    }
+    $("seal-error").textContent = "";
+    // The page's own button gets the same dialog as the assistant's call.
+    const { AssistantMount } = await import("./site.js");
+    const content = AssistantMount.dialogContent({ action: "seal_customs_filing", origin: location.origin, effect: "irreversible", arguments: args });
+    const confirmed = await new Promise(resolve => AssistantMount.openDialog(content, resolve));
+    if (!confirmed) {
+      return;
+    }
+    const result = await desk.sealCustomsFiling(args);
+    $("seal-error").textContent = result.ok ? "" : result.reason;
+  }
+
+  static openVault() {
+    const desk = DeskView.desk;
+    const dialog = $("vault-dialog");
+    const values = desk.vault.values;
+    const error = h("p", { class: "form-error", role: "alert" });
+    const taxId = h("input", { id: "vault-tax", value: values.taxId, autocomplete: "off", spellcheck: "false" });
+    const floor = h("input", { id: "vault-floor", type: "number", min: "0", max: "80", step: "0.5", value: String(values.minMarginBp / 100) });
+    const costInputs = CustomsData.SKUS.map(sku => h("input", { type: "number", min: "0", step: "0.01", value: (values.unitCostCents[sku.id] / 100).toFixed(2), "data-sku": sku.id, "aria-label": `Wholesale unit cost of ${sku.id}` }));
+    const form = h("form", { method: "dialog", class: "vault-form" },
+      h("h2", { id: "vault-heading" }, "Confidential ledger"),
+      h("p", { class: "fine" }, "These values stay in this browser's storage. No website action returns them, the assistant never sees them, and HarborQuote never receives them. The filing check reports only pass or warn."),
+      h("label", { for: "vault-tax" }, "Exporter tax ID (MST / EIN)"), taxId,
+      h("label", { for: "vault-floor" }, "Minimum gross margin, %"), floor,
+      h("table", { class: "ledger compact" },
+        h("thead", {}, h("tr", {}, h("th", {}, "SKU"), h("th", { class: "num" }, "Sale price"), h("th", { class: "num" }, "Wholesale cost, USD"))),
+        h("tbody", {}, ...CustomsData.SKUS.map((sku, index) => h("tr", {}, h("td", { class: "mono" }, sku.id), h("td", { class: "num mono" }, CustomsEngine.usd(sku.unitPriceCents)), h("td", { class: "num" }, costInputs[index]))))),
+      error,
+      h("div", { class: "row" },
+        h("button", { type: "submit", class: "button-ink", value: "save" }, "Save privately"),
+        h("button", { type: "button", class: "button-outline", onclick: () => dialog.close() }, "Close without saving")),
+    );
+    form.addEventListener("submit", submit => {
+      const unitCosts = {};
+      for (const input of costInputs) {
+        unitCosts[input.dataset.sku] = input.value;
+      }
+      const result = desk.updateVault({ taxId: taxId.value, minMarginPct: floor.value, unitCosts });
+      if (!result.ok) {
+        submit.preventDefault();
+        error.textContent = result.reason;
+      }
+    });
+    dialog.replaceChildren(form);
+    dialog.showModal();
+  }
+}

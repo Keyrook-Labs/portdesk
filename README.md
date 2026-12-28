@@ -1,0 +1,178 @@
+# PortDesk & HarborQuote
+
+Two linked Open Agentic Websites for a Vietnamese seafood exporter, plus **oaw-audit**, a
+conformance and privacy-boundary auditor for any Open Agentic Website.
+
+- **PortDesk** (`site/`) is an export clearance desk at Cat Lai, Ho Chi Minh City. It
+  classifies cargo by HS code, estimates duties, fees and import VAT by destination and
+  Incoterm, attaches a freight quote and seals a signed pre-clearance filing
+  (ECDSA P-256 over a SHA-256 manifest digest).
+- **HarborQuote** (`peer/`) is a maritime freight and Incoterms desk. It publishes ocean
+  lanes, an air rate card and port congestion, and shares three read-only actions with
+  any site through its action bridge.
+- **oaw-audit** (`tools/oaw-audit/`) runs 12 checks against the Open Agentic Website MVP
+  profile 0.3 on a local folder or a live URL. PortDesk also runs it in the browser from
+  its **Spec Auditor** drawer.
+
+Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
+the visitor's own LLM key. Both sites are static files with no backend.
+
+| PortDesk (`http://localhost:8080/`) | HarborQuote (`http://localhost:8081/`) |
+| --- | --- |
+| ![PortDesk export clearance desk at 1280×800](docs_dev/screenshot-portdesk.png) | ![HarborQuote freight desk at 1280×800](docs_dev/screenshot-harborquote.png) |
+
+## Architecture
+
+![Architecture: PortDesk, consent card, action bridge, HarborQuote, sly_data boundary and oaw-audit](docs_dev/ARCHITECTURE.svg)
+
+1. The visitor asks PortDesk's front agent, `portdesk_desk`, for a freight quote.
+2. PortDesk's agent calls the partner network `http://localhost:8081/harborquote`. The
+   runtime first shows a **consent card** with the partner's name, its link and the first
+   140 characters of the request. Nothing leaves PortDesk until the visitor allows it.
+3. The call goes through HarborQuote's **action bridge** (`peer/bridge/action-bridge.html`),
+   an iframe on HarborQuote's origin that answers `postMessage` requests only for actions
+   shared with the caller's origin (`callerOrigins`). HarborQuote shares only reads:
+   `get_carrier_lanes`, `quote_freight_shipment` and `check_port_congestion`.
+4. HarborQuote returns a quote with a `quoteToken` (lane, cargo, charges, validity and a
+   digest). PortDesk re-checks the token against its own manifest before it accepts it.
+5. To seal, `customs_sealing_officer` previews the filing and calls
+   `website_seal_customs_filing` with the expected version and total payable. The page
+   asks the visitor to confirm in a dialog before it signs.
+
+### The `sly_data` privacy boundary
+
+The exporter's tax ID, wholesale unit costs and margin floor live in PortDesk's
+**Confidential ledger**. The private margin check returns its figures only in `sly_data`
+(`private_margin_check`, `private_seal_ledger`). The runtime shows them to the visitor in a
+"Private to you" note and never puts them in a model prompt. The network allows them only
+`to_upstream`, with no `to_downstream` rule, so they never reach HarborQuote. oaw-audit
+check C11 fails a network that leaks `sly_data` downstream.
+
+### Repository layout
+
+| Path | What it is |
+| --- | --- |
+| `site/` | PortDesk: page, actions, customs engine, seal, network (`portdesk.hocon`), bridge |
+| `peer/` | HarborQuote: page, freight engine, quote actions, network (`harborquote.hocon`), bridge |
+| `site/runtime/`, `peer/runtime/` | Official browser runtime from the agentify-website skill, unmodified (C04 checks it) |
+| `tools/oaw-audit/` | The auditor and its CLI |
+| `vendor/agentify-website/` | Official skill scripts: `build_network.mjs`, `serve_site.mjs`, templates |
+| `scripts/` | `serve.mjs`, `build-networks.mjs`, `build-pages.mjs`, `verify-all.mjs` |
+| `tests/` | 42 `node --test` tests |
+| `docs/` | GitHub Pages build output (`npm run build:pages`) |
+| `docs_dev/` | Screenshots, architecture diagram, demo script, Devpost text |
+
+## Run it locally
+
+Requires Node.js 22 or later. There are no npm dependencies to install.
+
+```sh
+node scripts/serve.mjs      # or: npm run serve
+```
+
+- PortDesk: <http://127.0.0.1:8080/> (also reachable as <http://localhost:8080/>)
+- HarborQuote: <http://localhost:8081/>
+
+The two sites use different ports and host names, so each runtime's key storage stays on
+its own origin. Stop the servers with Ctrl+C.
+
+No API key? Select **Run the recorded replay** on PortDesk. It plays back a recorded
+assistant session against the page's real actions and HarborQuote's real bridge. You
+still answer the consent card and the seal dialog yourself.
+
+## Bring your own key (BYOK)
+
+The assistant calls the LLM provider straight from the browser. Open **AI model settings**
+under the chat on either site:
+
+| Provider | How to connect |
+| --- | --- |
+| Mozilla Otari | Select **Connect with Otari (US)** or **Connect with Otari (EU)**, sign in at otari.ai and approve a key for this site. You set its spending limit and expiry. The default router is `https://api.otari.ai/api/v1`. |
+| OpenRouter | Select **Connect with OpenRouter**, sign in and approve a key. It uses a free model with a daily limit. |
+| OpenAI | Paste an OpenAI API key into **API key** and select **Save and start**. |
+| Anthropic | Paste an Anthropic API key into **API key** and select **Save and start**. |
+
+**Advanced settings** let you set another router URL or model. The key is kept in this
+browser only (the tab's `sessionStorage`, and a saved profile in `localStorage` if you
+save one). It never goes in a URL, and the sites have no server to send it to.
+
+What the provider receives: your messages and the page's public filing data. It never
+receives `sly_data`.
+
+## oaw-audit
+
+```sh
+node tools/oaw-audit/cli.mjs <site folder | site URL | network URL> [--json | --markdown] [--out FILE] [--strict] [--no-exec]
+```
+
+Examples:
+
+```sh
+node tools/oaw-audit/cli.mjs site                                  # a local folder
+node tools/oaw-audit/cli.mjs peer --strict                         # exit 1 on any WARN
+node tools/oaw-audit/cli.mjs http://localhost:8081/ --markdown --out audit.md
+node tools/oaw-audit/cli.mjs https://example.org/ --json           # any CORS-enabled site
+npm run audit                                                      # site/ and peer/
+```
+
+For a folder, the CLI imports `bridge/bridge-actions.js` in Node to read the registered
+action definitions, so it runs that site's code. Audit only folders you trust, or pass
+`--no-exec` for static analysis. URLs are always analysed statically. The CLI exits 1 on
+FAIL, and also on WARN with `--strict`.
+
+### MVP profile 0.3 conformance
+
+Both sites pass every check: `PASS · score 100/100 · 12 pass, 0 warn, 0 fail`.
+
+| Check | What it verifies | PortDesk | HarborQuote |
+| --- | --- | --- | --- |
+| C01 | `agent-manifest.json` structure | PASS | PASS |
+| C02 | Resolved `.network.json` matches the HOCON | PASS | PASS |
+| C03 | `.well-known` discovery and `agent-mcp.json` parity | PASS | PASS |
+| C04 | Unmodified official `runtime/` | PASS | PASS |
+| C05 | Action bridge integrity | PASS | PASS |
+| C06 | `callerOrigins` scope on shared actions | PASS | PASS |
+| C07 | Irreversible action pre-check and version/amount guard | PASS | PASS |
+| C08 | Anti-patterns: demo mode, placeholders, hardcoded secrets | PASS | PASS |
+| C09 | Partner links and consent-card labels | PASS | PASS |
+| C10 | Grounding rules and sample-query parity | PASS | PASS |
+| C11 | `sly_data` privacy boundary | PASS | PASS |
+| C12 | Hosting headers (CORS, worker CSP, framing) | PASS | PASS |
+| | **Total** | **12/12** | **12/12** |
+
+On the local build, C09 adds a note that `http://localhost:8081/harborquote` works only on
+this machine. `npm run build:pages` replaces it with the hosted https URL.
+
+## Verify
+
+```sh
+npm run verify        # official builder --check, oaw-audit --strict on both sites, 42 tests
+npm test              # tests only
+npm run build:pages   # rebuild docs/ for GitHub Pages
+```
+
+Set `OFFICIAL_SKILL_DIR=<agentic-web>/skills/agentify-website` to also compare the vendored
+skill files byte for byte against a fresh checkout.
+
+## Deploy
+
+```sh
+PAGES_BASE=https://<user>.github.io/<repo>/ npm run build:pages
+```
+
+The build writes `docs/` (PortDesk), `docs/peer/` (HarborQuote) and `docs/.nojekyll`,
+points PortDesk at the hosted HarborQuote, rebuilds both networks with the official
+builder and audits both folders. Publish with GitHub Pages ("Deploy from a branch",
+folder `/docs`). To host HarborQuote on another origin, set
+`HARBORQUOTE_URL=https://<host>/harborquote`. `_headers` covers Netlify and Cloudflare
+Pages.
+
+## Disclaimer
+
+Lotus Bay Trading Co., Ltd. and the carriers are fictional. Tariff rates
+(dataset PD-TARIFF-2025.4) and freight rates (sheet HQ-TS-2025-W49) are indicative. The
+seal is the exporter's own pre-clearance certificate, not a customs authority decision.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The runtime and vendored skill files are Apache 2.0.

@@ -1,0 +1,81 @@
+{
+  "brand": "HarborQuote Freight Desk",
+  "networks": [
+    {
+      "name": "harborquote",
+      "front_man": "harborquote_desk",
+      "hocon": "./harborquote.network.json",
+      "description": "Ask HarborQuote for ocean and air freight lanes, sailings, surcharges, port congestion and a freight quote with a checkable quote token.",
+      "tags": [
+        "agentified-website",
+        "freight",
+        "incoterms",
+        "maritime"
+      ],
+      "sample_queries": [
+        "Which ocean lanes run from Cat Lai to Rotterdam, and what does a 40-foot reefer cost?",
+        "Quote ocean FCL VNCLI to NLRTM, frozen cargo, 19890 kg, 51.9 m3. Give the quote token.",
+        "How congested is Rotterdam this week, and how many buffer days should I plan?",
+        "Quote air freight SGN to AMS for 120 kg of chilled diagnostics, 0.4 m3.",
+        "Can you book the container and pay the freight for me?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only. Its three reads are shared with every site through bridge/bridge-actions.js."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "harborquote",
+    "front_man": "harborquote_desk",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#132238"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "harborquote",
+        "front_man": "harborquote_desk",
+        "aliases": [
+          "harborquote",
+          "harborquote_desk"
+        ],
+        "url": "harborquote"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_carrier_lanes",
+      "quote_freight_shipment",
+      "check_port_congestion"
+    ]
+  }
+}

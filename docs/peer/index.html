@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="HarborQuote: an open agentic freight desk. Ocean and air lanes from Vietnam, sailings, surcharges, port congestion and quotes with a checkable quote token, shared with every agent site.">
+    <title>HarborQuote · Maritime Freight &amp; Incoterms Desk</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="app.js"></script>
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+    <div class="protocol-bar">
+      <span>Open Agentic Website · MVP profile 0.3</span>
+      <span>Network <code id="network-url">harborquote</code></span>
+      <span>Bridge reads shared with <code>callerOrigins: ["*"]</code></span>
+    </div>
+    <header class="masthead">
+      <div class="wordmark">
+        <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 6v28 M8 20h24 M12 27c4 4 12 4 16 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <div>
+          <p class="brand">HarborQuote</p>
+          <p class="tagline">Maritime Freight &amp; Incoterms Desk · tariff sheet <span id="sheet-id" class="mono"></span></p>
+        </div>
+      </div>
+      <dl class="filing-meta" id="desk-meta" aria-label="Desk status"></dl>
+    </header>
+    <nav class="sections" aria-label="Sections">
+      <a href="#lanes">Ocean lanes</a>
+      <a href="#air">Air rate card</a>
+      <a href="#congestion">Port congestion</a>
+      <a href="#quote">Quote a shipment</a>
+      <a href="#endpoint">Agent endpoint</a>
+      <a href="#assistant">Assistant</a>
+    </nav>
+    <main class="desk">
+      <div class="col-main">
+        <section id="lanes" class="sheet" aria-labelledby="lanes-heading">
+          <header class="sheet-head">
+            <p class="form-no">Tariff schedule T-1 · USD per container · BAF per 40′ HC</p>
+            <h1 id="lanes-heading">Ocean lanes from Vietnam</h1>
+          </header>
+          <table class="ledger">
+            <caption class="visually-hidden">Ocean lanes</caption>
+            <thead><tr><th scope="col">Lane</th><th scope="col">Carrier · service</th><th scope="col" class="num">Transit</th><th scope="col">Cutoff</th><th scope="col" class="num">20GP</th><th scope="col" class="num">40HC</th><th scope="col" class="num">40RF</th><th scope="col" class="num">BAF</th><th scope="col" class="num">LCL W/M</th></tr></thead>
+            <tbody id="lane-rows"></tbody>
+          </table>
+          <p class="fine" id="surcharge-note"></p>
+        </section>
+        <section id="air" class="sheet" aria-labelledby="air-heading">
+          <header class="sheet-head">
+            <p class="form-no">Rate card A-1 · USD per chargeable kg · 1 m³ = 167 kg</p>
+            <h2 id="air-heading">Air freight from SGN</h2>
+          </header>
+          <table class="ledger">
+            <caption class="visually-hidden">Air lanes</caption>
+            <thead><tr><th scope="col">Lane</th><th scope="col">Carrier</th><th scope="col" class="num">Rate / kg</th><th scope="col" class="num">Transit</th><th scope="col">Schedule</th></tr></thead>
+            <tbody id="air-rows"></tbody>
+          </table>
+        </section>
+        <section id="incoterms" class="sheet" aria-labelledby="incoterms-heading">
+          <header class="sheet-head">
+            <p class="form-no">Incoterms 2020 · who pays the freight</p>
+            <h2 id="incoterms-heading">Incoterms at a glance</h2>
+          </header>
+          <dl class="incoterms" id="incoterm-list"></dl>
+        </section>
+      </div>
+      <div class="col-side">
+        <section id="quote" class="card" aria-labelledby="quote-heading">
+          <header class="card-head"><h2 id="quote-heading">Quote a shipment</h2><span class="via">same rules as the bridge</span></header>
+          <form id="quote-form" class="quote-form">
+            <label for="q-mode">Mode</label>
+            <select id="q-mode" name="mode"><option value="OCEAN">Ocean, full container</option><option value="LCL">Ocean, LCL</option><option value="AIR">Air</option></select>
+            <label for="q-origin">From</label>
+            <select id="q-origin" name="originPort"></select>
+            <label for="q-dest">To</label>
+            <select id="q-dest" name="destinationPort"></select>
+            <label for="q-class">Cargo</label>
+            <select id="q-class" name="cargoClass"><option value="general">General</option><option value="dangerous">Dangerous goods</option><option value="chilled">Chilled</option><option value="frozen" selected>Frozen</option></select>
+            <label for="q-kg">Gross kg</label>
+            <input id="q-kg" name="grossKg" type="number" min="1" max="500000" step="1" value="19890" inputmode="numeric">
+            <label for="q-m3">Volume m³</label>
+            <input id="q-m3" name="volumeM3" type="number" min="0.01" max="2000" step="0.01" value="51.9">
+            <button type="submit" class="button-ink">Quote</button>
+          </form>
+          <p id="quote-error" class="form-error" role="alert"></p>
+          <div id="quote-result"></div>
+        </section>
+        <section id="congestion" class="card" aria-labelledby="congestion-heading">
+          <header class="card-head"><h2 id="congestion-heading">Port congestion</h2><span class="via">buffer days to plan</span></header>
+          <ul class="congestion" id="congestion-list"></ul>
+        </section>
+        <section id="endpoint" class="card" aria-labelledby="endpoint-heading">
+          <header class="card-head"><h2 id="endpoint-heading">Agent endpoint</h2><span class="via mono">nsdeploy-actions-v1</span></header>
+          <dl class="kv">
+            <dt>Network URL</dt><dd class="mono" id="endpoint-network"></dd>
+            <dt>Bridge</dt><dd class="mono"><a href="bridge/action-bridge.html">bridge/action-bridge.html</a></dd>
+            <dt>Shared reads</dt><dd class="mono">get_carrier_lanes, quote_freight_shipment, check_port_congestion</dd>
+            <dt>Callers</dt><dd class="mono">"*" (public tariff facts only)</dd>
+            <dt>Manifest</dt><dd class="mono"><a href="agent-manifest.json">agent-manifest.json</a></dd>
+          </dl>
+          <p class="fine">Any agent website can name this network URL in its tools. Its visitor's browser runs this network on that visitor's key, after a consent card, and reads these three actions through the bridge. No booking, no visitor data.</p>
+        </section>
+      </div>
+    </main>
+
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <header class="sheet-head">
+        <p class="form-no">Neuro SAN network · runs in your browser on your own key</p>
+        <h2 id="assistant-heading">Ask HarborQuote</h2>
+      </header>
+      <p>Ask about lanes, sailings, surcharges and congestion, or for a quote with a quote token your filing desk can check. Bring a Mozilla Otari, OpenRouter, OpenAI or Anthropic key in the settings below.</p>
+      <p class="assistant-note">Your messages and this page's data go to the LLM provider you choose in the settings below. HarborQuote only reads: it never books or charges anything.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+
+    <footer class="colophon">
+      <p>HarborQuote is a demonstration freight desk. Tariff sheet <span id="footer-sheet"></span> is indicative and its carriers are fictional partner lines. Quotes do not reserve space.</p>
+      <p><a href="agent-manifest.json">agent-manifest.json</a> · <a href="harborquote.network.json">harborquote.network.json</a> · <a href="bridge/action-bridge.html">action bridge</a> · <a href=".well-known/nsdeploy.json">.well-known</a></p>
+    </footer>
+  </body>
+</html>

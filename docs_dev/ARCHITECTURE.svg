@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 780" width="1200" height="780" role="img" aria-labelledby="t d">
+  <title id="t">PortDesk and HarborQuote architecture</title>
+  <desc id="d">PortDesk calls HarborQuote through a consent card and HarborQuote's action bridge. Private exporter data stays inside the sly_data boundary in the visitor's browser. oaw-audit checks both sites against the Open Agentic Website MVP profile 0.3.</desc>
+  <defs>
+    <style>
+      .serif { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+      .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+      .ink { fill: #132238; }
+      .ink2 { fill: #4A5568; }
+      .ink3 { fill: #6B7280; }
+      .box { fill: #FFFFFF; stroke: #BDB5A4; stroke-width: 1; }
+      .rule { stroke: #D8D2C5; stroke-width: 1; }
+      .wire { stroke: #132238; stroke-width: 1.25; fill: none; }
+      .wire-teal { stroke: #0D7366; stroke-width: 1.25; fill: none; }
+      .label { font-size: 10.5px; letter-spacing: 1.2px; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#132238"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#0D7366"/>
+    </marker>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#FBF3F1"/>
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#F1DCD8" stroke-width="3"/>
+    </pattern>
+  </defs>
+
+  <!-- Paper -->
+  <rect width="1200" height="780" fill="#F5F2EA"/>
+
+  <!-- Masthead -->
+  <text x="40" y="38" class="mono label ink3">FORM ARCH-1 · OPEN AGENTIC WEBSITE · MVP PROFILE 0.3</text>
+  <text x="40" y="70" class="serif ink" font-size="28" font-weight="600">PortDesk ↔ HarborQuote</text>
+  <text x="1160" y="70" text-anchor="end" class="sans ink2" font-size="13">Two static sites, two origins, one visitor's browser</text>
+  <line x1="40" y1="86" x2="1160" y2="86" stroke="#132238" stroke-width="1"/>
+  <line x1="40" y1="89" x2="1160" y2="89" stroke="#132238" stroke-width="1"/>
+
+  <!-- PortDesk -->
+  <rect x="40" y="112" width="400" height="420" class="box"/>
+  <text x="60" y="138" class="mono label ink3">ORIGIN A · 127.0.0.1:8080 · site/</text>
+  <text x="60" y="166" class="serif ink" font-size="22" font-weight="600">PortDesk</text>
+  <text x="60" y="186" class="sans ink2" font-size="12.5">Export clearance desk, Cat Lai</text>
+  <line x1="60" y1="200" x2="420" y2="200" class="rule"/>
+
+  <text x="60" y="222" class="mono label ink3">NEURO SAN NETWORK · portdesk</text>
+  <rect x="60" y="232" width="360" height="66" fill="#FFFFFF" stroke="#D8D2C5"/>
+  <text x="74" y="254" class="mono ink" font-size="12.5" font-weight="600">portdesk_desk</text>
+  <text x="74" y="272" class="sans ink2" font-size="11.5">front agent · HS codes, duties, VAT, Incoterms</text>
+  <text x="74" y="289" class="mono ink2" font-size="11.5">→ customs_sealing_officer</text>
+
+  <text x="60" y="322" class="mono label ink3">PAGE ACTIONS · site-actions.js</text>
+  <text x="60" y="342" class="mono ink" font-size="11.5">website_get_export_state</text>
+  <text x="60" y="359" class="mono ink" font-size="11.5">website_classify_and_calculate_duties</text>
+  <text x="60" y="376" class="mono ink" font-size="11.5">website_add_or_update_cargo</text>
+  <text x="60" y="393" class="mono ink" font-size="11.5">website_preview_clearance_filing</text>
+  <text x="60" y="410" class="mono ink" font-size="11.5">website_seal_customs_filing</text>
+  <text x="330" y="410" class="sans" font-size="11" fill="#B4322A">confirm dialog</text>
+
+  <!-- sly_data boundary -->
+  <rect x="60" y="428" width="360" height="88" fill="url(#hatch)" stroke="#B4322A" stroke-width="1.25" stroke-dasharray="5 4"/>
+  <text x="74" y="450" class="mono label" fill="#B4322A">SLY_DATA PRIVACY BOUNDARY</text>
+  <text x="74" y="470" class="sans ink" font-size="12">Tax ID, wholesale costs, margin floor</text>
+  <text x="74" y="487" class="mono ink2" font-size="11">private_margin_check · private_seal_ledger</text>
+  <text x="74" y="505" class="sans ink2" font-size="11.5">Shown to the visitor only. No model, no partner.</text>
+
+  <!-- Middle column: consent card + action bridge -->
+  <rect x="490" y="150" width="220" height="118" class="box"/>
+  <rect x="490" y="150" width="4" height="118" fill="#A6631B"/>
+  <text x="508" y="174" class="mono label ink3">STEP 1 · CONSENT CARD</text>
+  <text x="508" y="198" class="serif ink" font-size="16" font-weight="600">Visitor agrees</text>
+  <text x="508" y="219" class="sans ink2" font-size="11.5">Shows the partner, its link</text>
+  <text x="508" y="235" class="sans ink2" font-size="11.5">and the first 140 characters</text>
+  <text x="508" y="251" class="sans ink2" font-size="11.5">of the request. Allow or decline.</text>
+
+  <rect x="490" y="306" width="220" height="134" class="box"/>
+  <rect x="490" y="306" width="4" height="134" fill="#0D7366"/>
+  <text x="508" y="330" class="mono label ink3">STEP 2 · ACTION BRIDGE</text>
+  <text x="508" y="354" class="serif ink" font-size="16" font-weight="600">Origin-checked iframe</text>
+  <text x="508" y="375" class="mono ink2" font-size="11">bridge/action-bridge.html</text>
+  <text x="508" y="393" class="sans ink2" font-size="11.5">postMessage, shared reads</text>
+  <text x="508" y="409" class="sans ink2" font-size="11.5">only, callerOrigins enforced.</text>
+  <text x="508" y="427" class="sans ink2" font-size="11.5">Lane, mode, class, kg, m³ go in.</text>
+
+  <!-- Wires PortDesk → consent → bridge → HarborQuote -->
+  <path d="M420 265 H490" class="wire" marker-end="url(#arrow)"/>
+  <text x="426" y="257" class="mono ink3" font-size="10">ask</text>
+  <path d="M600 268 V306" class="wire" marker-end="url(#arrow)"/>
+  <path d="M710 360 H760" class="wire" marker-end="url(#arrow)"/>
+  <path d="M760 400 H710" class="wire-teal" marker-end="url(#arrow-teal)"/>
+  <path d="M490 400 H420" class="wire-teal" marker-end="url(#arrow-teal)"/>
+  <text x="426" y="392" class="mono" font-size="10" fill="#0D7366">quoteToken</text>
+
+  <!-- HarborQuote -->
+  <rect x="760" y="112" width="400" height="420" class="box"/>
+  <text x="780" y="138" class="mono label ink3">ORIGIN B · localhost:8081 · peer/</text>
+  <text x="780" y="166" class="serif ink" font-size="22" font-weight="600">HarborQuote</text>
+  <text x="780" y="186" class="sans ink2" font-size="12.5">Maritime freight &amp; Incoterms desk</text>
+  <line x1="780" y1="200" x2="1140" y2="200" class="rule"/>
+
+  <text x="780" y="222" class="mono label ink3">NEURO SAN NETWORK · harborquote</text>
+  <rect x="780" y="232" width="360" height="50" fill="#FFFFFF" stroke="#D8D2C5"/>
+  <text x="794" y="254" class="mono ink" font-size="12.5" font-weight="600">/harborquote</text>
+  <text x="794" y="272" class="sans ink2" font-size="11.5">partner network URL · read-only freight desk</text>
+
+  <text x="780" y="310" class="mono label ink3">SHARED READS · callerOrigins ["*"]</text>
+  <text x="780" y="332" class="mono ink" font-size="11.5">get_carrier_lanes</text>
+  <text x="780" y="350" class="mono ink" font-size="11.5">quote_freight_shipment</text>
+  <text x="780" y="368" class="mono ink" font-size="11.5">check_port_congestion</text>
+
+  <text x="780" y="402" class="mono label ink3">QUOTE TOKEN</text>
+  <text x="780" y="422" class="mono ink2" font-size="11">HQ1.VNCLI.NLRTM.FCL.….digest</text>
+  <text x="780" y="440" class="sans ink2" font-size="11.5">PortDesk re-checks lane, cargo, validity</text>
+  <text x="780" y="456" class="sans ink2" font-size="11.5">and digest before it seals the filing.</text>
+  <line x1="780" y1="476" x2="1140" y2="476" class="rule"/>
+  <text x="780" y="498" class="sans ink2" font-size="11.5">Never books, charges or reads visitor data.</text>
+  <text x="780" y="515" class="sans ink2" font-size="11.5">Cannot see PortDesk's chat or sly_data.</text>
+
+  <!-- LLM provider -->
+  <rect x="40" y="566" width="670" height="70" class="box"/>
+  <text x="60" y="590" class="mono label ink3">BYOK LLM PROVIDER · KEY STAYS IN THIS BROWSER</text>
+  <text x="60" y="614" class="sans ink" font-size="13">Mozilla Otari · OpenRouter · OpenAI · Anthropic</text>
+  <text x="60" y="630" class="sans ink2" font-size="11.5">Receives the chat and public filing data. Never sly_data.</text>
+  <path d="M240 532 V566" class="wire" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <line x1="420" y1="551" x2="700" y2="551" stroke="#B4322A" stroke-width="1.25" stroke-dasharray="5 4"/>
+  <text x="430" y="546" class="mono" font-size="10" fill="#B4322A">sly_data stops here</text>
+
+  <!-- Seal -->
+  <rect x="760" y="566" width="400" height="70" class="box"/>
+  <rect x="760" y="566" width="4" height="70" fill="#B4322A"/>
+  <text x="780" y="590" class="mono label ink3">PRE-CLEARANCE SEAL</text>
+  <text x="780" y="614" class="sans ink" font-size="13">ECDSA P-256 over SHA-256 manifest digest</text>
+  <text x="780" y="630" class="sans ink2" font-size="11.5">Version and total payable guard, visitor confirms.</text>
+
+  <!-- oaw-audit -->
+  <rect x="40" y="664" width="1120" height="84" fill="#132238"/>
+  <text x="60" y="688" class="mono label" fill="#C9D2DE">OAW-AUDIT 0.3 · tools/oaw-audit/cli.mjs · ANY FOLDER OR CORS-ENABLED URL</text>
+  <text x="60" y="712" class="mono" font-size="12" fill="#FFFFFF">C01 manifest · C02 network · C03 discovery · C04 runtime · C05 bridge · C06 callerOrigins</text>
+  <text x="1140" y="688" text-anchor="end" class="mono" font-size="12" font-weight="600" fill="#FFFFFF">site/ 12/12 · peer/ 12/12</text>
+  <text x="60" y="732" class="mono" font-size="12" fill="#FFFFFF">C07 guards · C08 secrets · C09 links · C10 grounding · C11 sly_data · C12 headers</text>
+</svg>

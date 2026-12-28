@@ -1,0 +1,664 @@
+// PortDesk page script. It creates the one page object, App.page, that both the page's
+// own buttons and the assistant's website_* actions call, so both follow the same rules.
+// The confidential vault (wholesale costs, margin floor, exporter tax ID) lives only in
+// this object and in this browser's localStorage. No method returns its values.
+import { CustomsData } from "./customs-data.js";
+import { CustomsEngine } from "./customs-engine.js";
+import { CustomsSeal } from "./seal.js";
+import { Digest } from "./digest.js";
+
+/**
+ * Browser-local private values, kept out of every action result.
+ */
+export class ConfidentialVault {
+  static STORAGE_KEY = "portdesk.vault.v1";
+
+  // Demo values for the fictional exporter. The visitor can change them on the page.
+  static DEFAULTS = {
+    taxId: "0312345678",
+    minMarginBp: 1200,
+    unitCostCents: {
+      "SHRIMP-1620": 7350, "MANGO-CATCHU": 1090, "TUNA-LOIN-YF": 15800, "LIB-48V-2K": 47900, "GW-IOT-5G": 12100,
+      "MCU-M7-REEL": 418000, "IVD-PCR-96": 27300, "US-PROBE-C5": 168000, "BRG-6205-50": 6600, "PUMP-CF-7K5": 86500,
+    },
+  };
+
+  /**
+   * Load the vault from storage, or use the demo values.
+   *
+   * :param storage: A Storage-like object, or null.
+   */
+  constructor(storage) {
+    this.storage = storage;
+    let saved = null;
+    try {
+      saved = storage ? JSON.parse(storage.getItem(ConfidentialVault.STORAGE_KEY) || "null") : null;
+    } catch (error) {
+      saved = null;
+    }
+    const base = structuredClone(ConfidentialVault.DEFAULTS);
+    this.values = saved && typeof saved === "object" ? { ...base, ...saved, unitCostCents: { ...base.unitCostCents, ...(saved.unitCostCents || {}) } } : base;
+  }
+
+  /**
+   * Change private values after checking them all.
+   *
+   * :param changes: {taxId?, minMarginPct?, unitCosts?: {sku: dollars}}.
+   * :return: {ok: true} or {ok: false, reason, field}.
+   */
+  update(changes) {
+    const next = structuredClone(this.values);
+    if (changes.taxId !== undefined) {
+      const taxId = String(changes.taxId).trim();
+      if (!/^[0-9A-Z-]{6,20}$/i.test(taxId)) {
+        return { ok: false, reason: "The tax ID needs 6 to 20 letters, digits or dashes.", field: "taxId" };
+      }
+      next.taxId = taxId;
+    }
+    if (changes.minMarginPct !== undefined) {
+      const pct = Number(changes.minMarginPct);
+      if (!Number.isFinite(pct) || pct < 0 || pct > 80) {
+        return { ok: false, reason: "The margin floor must be between 0% and 80%.", field: "minMarginPct" };
+      }
+      next.minMarginBp = Math.round(pct * 100);
+    }
+    for (const [sku, dollars] of Object.entries(changes.unitCosts || {})) {
+      const cents = Math.round(Number(dollars) * 100);
+      if (!CustomsData.sku(sku) || !Number.isFinite(cents) || cents < 0) {
+        return { ok: false, reason: `The unit cost for ${sku} must be zero or more.`, field: "unitCosts" };
+      }
+      next.unitCostCents[sku] = cents;
+    }
+    this.values = next;
+    try {
+      this.storage?.setItem(ConfidentialVault.STORAGE_KEY, JSON.stringify(next));
+    } catch (error) {
+      // Private mode can refuse storage. The values still hold for this page.
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Show the tax ID with all but its last three characters hidden.
+   *
+   * :return: The masked tax ID.
+   */
+  maskedTaxId() {
+    const id = this.values.taxId;
+    return `${"•".repeat(Math.max(0, id.length - 3))}${id.slice(-3)}`;
+  }
+}
+
+/**
+ * The export clearance desk: one draft filing, its documents, its freight quote and its
+ * seal. Every operation checks its whole input before it changes anything and returns
+ * {ok: false, reason, field} when it refuses.
+ */
+export class ClearanceDesk {
+  static SEED = {
+    destination: "EU",
+    incoterm: "CIF",
+    claimPreference: true,
+    lines: [
+      { sku: "SHRIMP-1620", quantity: 1200 },
+      { sku: "TUNA-LOIN-YF", quantity: 300 },
+    ],
+  };
+
+  static MAX_LINES = 12;
+  static MAX_QUANTITY = 100000;
+
+  /**
+   * :param options: {storage, clock, subtle, partnerPage}.
+   */
+  constructor(options = {}) {
+    this.vault = new ConfidentialVault(options.storage || null);
+    this.clock = options.clock || (() => new Date());
+    this.subtle = options.subtle || globalThis.crypto?.subtle;
+    this.partnerPage = options.partnerPage || (() => "http://localhost:8081/");
+    this.listeners = new Set();
+    this.version = 1;
+    this.sealing = false;
+    this.signingKey = null;
+    this.loadDraft(ClearanceDesk.SEED);
+  }
+
+  /**
+   * Start a fresh draft from a template.
+   *
+   * :param template: {destination, incoterm, claimPreference, lines}.
+   */
+  loadDraft(template) {
+    this.filing = {
+      destination: template.destination,
+      incoterm: template.incoterm,
+      claimPreference: template.claimPreference,
+      lines: template.lines.map(line => ({ ...line })),
+      freightQuote: null,
+      quoteSource: null,
+    };
+    this.attested = new Set();
+    this.sealed = null;
+    this.lastPreview = null;
+  }
+
+  /**
+   * Subscribe to changes, for the view.
+   *
+   * :param listener: Called after every change.
+   * :return: An unsubscribe function.
+   */
+  subscribe(listener) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  changed() {
+    this.version += 1;
+    for (const listener of this.listeners) {
+      listener(this);
+    }
+  }
+
+  /**
+   * Today as YYYY-MM-DD and as a weekday date, from the clock each time.
+   *
+   * :return: {iso, label}.
+   */
+  today() {
+    const now = this.clock();
+    const iso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const label = now.toLocaleDateString("en-US", { weekday: "short", year: "numeric", month: "short", day: "numeric" });
+    return { iso, label };
+  }
+
+  static catalogIds() {
+    return CustomsData.skuIds();
+  }
+
+  /**
+   * The lane this filing ships on.
+   *
+   * :param mode: "OCEAN", "LCL" or "AIR".
+   * :return: {origin, destination}.
+   */
+  lane(mode = "OCEAN") {
+    const lane = CustomsData.DESTINATIONS[this.filing.destination];
+    return mode === "AIR"
+      ? { origin: CustomsData.EXPORTER.originAirport, destination: lane.airport }
+      : { origin: CustomsData.EXPORTER.originPort, destination: lane.port };
+  }
+
+  /**
+   * What HarborQuote needs to quote this cargo: lane, mode, class, weight and volume.
+   * No prices, no names, no tax ID.
+   *
+   * :param mode: "OCEAN", "LCL" or "AIR".
+   * :return: {ok, args, requestText} or a refusal.
+   */
+  freightRequest(mode = "OCEAN") {
+    const profile = CustomsEngine.profile(this.filing.lines);
+    if (!profile.ok) {
+      return profile;
+    }
+    if (!this.filing.lines.length) {
+      return { ok: false, reason: "Add cargo before asking for freight.", field: "lines" };
+    }
+    const lane = this.lane(mode);
+    const args = {
+      originPort: lane.origin,
+      destinationPort: lane.destination,
+      mode: mode,
+      cargoClass: profile.cargoClass,
+      grossKg: profile.grossKg,
+      volumeM3: profile.volumeM3,
+    };
+    const modeText = { OCEAN: "ocean FCL", LCL: "ocean LCL", AIR: "air" }[mode];
+    return {
+      ok: true,
+      args: args,
+      requestText: `Quote ${modeText} ${lane.origin} to ${lane.destination}, ${profile.cargoClass} cargo, ${profile.grossKg} kg, ${profile.volumeM3} m3. Give the quote token.`,
+    };
+  }
+
+  /**
+   * The documents this filing needs, with whether a person marked each as on file.
+   *
+   * :return: [{id, title, reasons, onFile}].
+   */
+  documents() {
+    return CustomsEngine.documents(this.filing).map(doc => ({ ...doc, onFile: this.attested.has(doc.id) }));
+  }
+
+  /**
+   * Read the whole public state. Private vault values are never in it.
+   *
+   * :return: Plain JSON.
+   */
+  getExportState() {
+    const today = this.today();
+    const lane = CustomsData.DESTINATIONS[this.filing.destination];
+    const profile = CustomsEngine.profile(this.filing.lines);
+    const quote = this.filing.freightQuote;
+    const request = this.freightRequest("OCEAN");
+    return {
+      today: today.iso,
+      todayLabel: today.label,
+      dataset: CustomsData.DATASET,
+      exporter: { name: CustomsData.EXPORTER.name, city: CustomsData.EXPORTER.city, originPort: `${CustomsData.EXPORTER.originPort} (${CustomsData.EXPORTER.originPortName})`, originAirport: CustomsData.EXPORTER.originAirport },
+      version: this.version,
+      status: this.sealed ? "sealed" : "draft",
+      destination: this.filing.destination,
+      destinationName: lane.name,
+      destinationPort: `${lane.port} (${lane.portName})`,
+      valuationBasis: lane.basis,
+      agreement: lane.fta,
+      incoterm: this.filing.incoterm,
+      incotermMeaning: CustomsData.INCOTERMS[this.filing.incoterm],
+      claimPreference: this.filing.claimPreference,
+      lines: this.filing.lines.map(line => {
+        const sku = CustomsData.sku(line.sku);
+        return { sku: sku.id, name: sku.name, hsCode: CustomsEngine.hsDotted(sku.hs), quantity: line.quantity, unit: sku.unit, unitPrice: CustomsEngine.usd(sku.unitPriceCents), lineValue: CustomsEngine.usd(sku.unitPriceCents * line.quantity), temperature: CustomsData.REGIMES[sku.regime] };
+      }),
+      shipment: profile.ok ? { grossKg: profile.grossKg, volumeM3: profile.volumeM3, cargoClass: profile.cargoClass, cubeEstimate: CustomsEngine.cubePlan(profile) } : { problem: profile.reason },
+      freightQuote: quote ? this.publicQuote(quote) : null,
+      harborquoteRequest: request.ok ? request.requestText : null,
+      documents: this.documents().map(doc => ({ id: doc.id, title: doc.title, onFile: doc.onFile })),
+      catalog: CustomsData.SKUS.map(sku => ({ sku: sku.id, name: sku.name, sector: CustomsData.SECTORS[sku.sector], hsCode: CustomsEngine.hsDotted(sku.hs), unit: sku.unit, unitPrice: CustomsEngine.usd(sku.unitPriceCents), temperature: sku.regime })),
+      seal: this.sealed ? { filingId: this.sealed.certificate.filingId, manifestDigest: this.sealed.certificate.manifestDigest, signedAt: this.sealed.certificate.signedAt, totalPayable: this.sealed.manifest.totals.totalPayable } : null,
+      confidentialLedger: "Wholesale unit costs, the margin floor and the exporter tax ID stay in this browser. No tool returns them; the filing check reports only pass or warn.",
+      pageFacts: {
+        documentsRule: "Only a person can mark a document as on file, with the checkboxes on the page.",
+        harborquotePage: this.partnerPage(),
+        cannotDo: "PortDesk cannot submit to a customs authority, pay duties, book freight, issue certificates of origin or phytosanitary certificates, or change a sealed filing.",
+      },
+    };
+  }
+
+  /**
+   * The freight quote as shown on the page.
+   *
+   * :param quote: A parsed quote.
+   * :return: Plain JSON.
+   */
+  publicQuote(quote) {
+    const profile = CustomsEngine.profile(this.filing.lines);
+    const problems = CustomsEngine.quoteProblems(quote, this.filing.destination, profile, this.today().iso);
+    return {
+      quoteId: quote.quoteId,
+      source: this.filing.quoteSource,
+      lane: `${quote.originPort} → ${quote.destinationPort}`,
+      mode: quote.mode,
+      equipment: quote.mode === "AIR" ? `${quote.chargeableKg} kg chargeable` : `${quote.containers} × ${quote.equipment}`,
+      carrier: quote.carrier,
+      originCharges: CustomsEngine.usd(quote.originChargesCents),
+      mainFreight: CustomsEngine.usd(quote.mainFreightCents),
+      destinationCharges: CustomsEngine.usd(quote.destinationChargesCents),
+      total: CustomsEngine.usd(quote.totalCents),
+      transitDays: quote.transitDays,
+      congestionBufferDays: quote.congestionBufferDays,
+      validUntil: quote.validUntil,
+      fitsFiling: problems.length === 0,
+      problems: problems,
+    };
+  }
+
+  /**
+   * Look up the HS code, duty rates, documents and fees for one SKU on a lane.
+   * Changes nothing.
+   *
+   * :param args: {sku, destination?, quantity?}.
+   * :return: The classification, or a refusal.
+   */
+  classifyAndCalculateDuties(args) {
+    const destination = args.destination || this.filing.destination;
+    const quantity = args.quantity === undefined ? 1 : args.quantity;
+    return CustomsEngine.classify(args.sku, destination, quantity, args.claimPreference !== false);
+  }
+
+  /**
+   * Add, change or remove cargo lines and change the lane, Incoterm or freight quote.
+   *
+   * :param args: {lines?, destination?, incoterm?, claimPreference?, freightQuoteToken?,
+   *   clearFreightQuote?, quoteSource?}.
+   * :return: {ok: true, version, changes, state} or a refusal.
+   */
+  addOrUpdateCargo(args) {
+    if (this.sealed) {
+      return { ok: false, reason: `Filing ${this.sealed.certificate.filingId} is sealed. Start a new filing on the page to change cargo.`, field: "status" };
+    }
+    const changes = [];
+    const lines = this.filing.lines.map(line => ({ ...line }));
+    const seen = new Set();
+    for (const line of args.lines || []) {
+      if (!CustomsData.sku(line.sku)) {
+        return { ok: false, reason: `Unknown SKU ${line.sku}.`, field: "lines" };
+      }
+      if (seen.has(line.sku)) {
+        return { ok: false, reason: `${line.sku} is listed twice. Give each SKU once with its total quantity.`, field: "lines" };
+      }
+      seen.add(line.sku);
+      if (!Number.isInteger(line.quantity) || line.quantity < 0 || line.quantity > ClearanceDesk.MAX_QUANTITY) {
+        return { ok: false, reason: `The quantity for ${line.sku} must be a whole number from 0 to ${ClearanceDesk.MAX_QUANTITY}.`, field: "lines" };
+      }
+      const index = lines.findIndex(existing => existing.sku === line.sku);
+      if (line.quantity === 0) {
+        if (index >= 0) {
+          lines.splice(index, 1);
+          changes.push(`removed ${line.sku}`);
+        }
+      } else if (index >= 0) {
+        if (lines[index].quantity !== line.quantity) {
+          changes.push(`${line.sku} set to ${line.quantity}`);
+        }
+        lines[index].quantity = line.quantity;
+      } else {
+        lines.push({ sku: line.sku, quantity: line.quantity });
+        changes.push(`added ${line.quantity} × ${line.sku}`);
+      }
+    }
+    if (lines.length > ClearanceDesk.MAX_LINES) {
+      return { ok: false, reason: `A filing holds at most ${ClearanceDesk.MAX_LINES} lines.`, field: "lines" };
+    }
+    const profile = CustomsEngine.profile(lines);
+    if (!profile.ok) {
+      return profile;
+    }
+    const destination = args.destination === undefined ? this.filing.destination : args.destination;
+    if (!CustomsData.DESTINATIONS[destination]) {
+      return { ok: false, reason: `Unknown destination ${destination}.`, field: "destination" };
+    }
+    const incoterm = args.incoterm === undefined ? this.filing.incoterm : args.incoterm;
+    if (!CustomsData.INCOTERMS[incoterm]) {
+      return { ok: false, reason: `PortDesk files FOB, CIF or DDP, not ${incoterm}.`, field: "incoterm" };
+    }
+    let quote = this.filing.freightQuote;
+    let quoteSource = this.filing.quoteSource;
+    if (args.clearFreightQuote) {
+      quote = null;
+      quoteSource = null;
+      changes.push("freight quote removed");
+    }
+    if (args.freightQuoteToken !== undefined) {
+      const parsed = CustomsEngine.parseQuoteToken(args.freightQuoteToken);
+      if (!parsed.ok) {
+        return parsed;
+      }
+      const problems = CustomsEngine.quoteProblems(parsed.quote, destination, profile, this.today().iso);
+      if (problems.length) {
+        return { ok: false, reason: problems.join(" "), field: "freightQuoteToken" };
+      }
+      quote = parsed.quote;
+      quoteSource = args.quoteSource || "assistant";
+      changes.push(`freight quote ${quote.quoteId} attached`);
+    }
+    if (destination !== this.filing.destination) {
+      changes.push(`destination ${destination}`);
+    }
+    if (incoterm !== this.filing.incoterm) {
+      changes.push(`Incoterm ${incoterm}`);
+    }
+    if (args.claimPreference !== undefined && args.claimPreference !== this.filing.claimPreference) {
+      changes.push(args.claimPreference ? "claims agreement rates" : "files at MFN rates");
+    }
+    this.filing = {
+      destination: destination,
+      incoterm: incoterm,
+      claimPreference: args.claimPreference === undefined ? this.filing.claimPreference : args.claimPreference,
+      lines: lines,
+      freightQuote: quote,
+      quoteSource: quoteSource,
+    };
+    this.lastPreview = null;
+    this.changed();
+    return { ok: true, version: this.version, changes: changes.length ? changes : ["nothing changed"], state: this.getExportState() };
+  }
+
+  /**
+   * Mark a document as on file. Page only: the assistant cannot attest documents.
+   *
+   * :param id: A document id from documents().
+   * :param onFile: True to mark it on file.
+   * :return: {ok} or a refusal.
+   */
+  attestDocument(id, onFile) {
+    if (this.sealed) {
+      return { ok: false, reason: "This filing is sealed.", field: "status" };
+    }
+    if (!this.documents().some(doc => doc.id === id)) {
+      return { ok: false, reason: `This filing does not need ${id}.`, field: "documents" };
+    }
+    if (onFile) {
+      this.attested.add(id);
+    } else {
+      this.attested.delete(id);
+    }
+    this.lastPreview = null;
+    this.changed();
+    return { ok: true, version: this.version };
+  }
+
+  /**
+   * Change private vault values. Page only.
+   *
+   * :param changes: See ConfidentialVault.update.
+   * :return: {ok} or a refusal.
+   */
+  updateVault(changes) {
+    const result = this.vault.update(changes);
+    if (result.ok) {
+      this.lastPreview = null;
+      this.changed();
+    }
+    return result;
+  }
+
+  /**
+   * Start a new draft filing. Page only.
+   *
+   * :return: {ok, version}.
+   */
+  startNewFiling() {
+    this.loadDraft(ClearanceDesk.SEED);
+    this.changed();
+    return { ok: true, version: this.version };
+  }
+
+  /**
+   * Check the filing before sealing. Changes nothing. Computes duties, fees, VAT, freight
+   * and insurance, checks the quote and the documents, and runs the private margin check.
+   *
+   * :return: {ok, ready, reason?, version, totalPayableUsd, ...} with the margin figures
+   *   only in sly_data, which the runtime keeps away from the model.
+   */
+  previewClearanceFiling() {
+    const blockers = [];
+    if (this.sealed) {
+      return { ok: false, ready: false, reason: `Filing ${this.sealed.certificate.filingId} is already sealed.`, version: this.version };
+    }
+    if (!this.filing.lines.length) {
+      blockers.push("The manifest has no cargo lines.");
+    }
+    const profile = CustomsEngine.profile(this.filing.lines);
+    if (!profile.ok) {
+      blockers.push(profile.reason);
+    }
+    const quote = this.filing.freightQuote;
+    if (!quote) {
+      blockers.push("No freight quote is attached. Ask HarborQuote for one.");
+    } else {
+      blockers.push(...CustomsEngine.quoteProblems(quote, this.filing.destination, profile, this.today().iso));
+    }
+    const documents = this.documents();
+    const missing = documents.filter(doc => !doc.onFile);
+    if (missing.length) {
+      blockers.push(`Documents not marked on file: ${missing.map(doc => doc.title).join("; ")}. Only a person can mark them, on the page.`);
+    }
+    const computed = CustomsEngine.compute(this.filing);
+    const margin = CustomsEngine.marginCheck(this.filing, computed, this.vault.values);
+    const lane = CustomsData.DESTINATIONS[this.filing.destination];
+    const preview = {
+      ok: blockers.length === 0,
+      ready: blockers.length === 0,
+      version: this.version,
+      destination: `${lane.name} via ${lane.port}`,
+      incoterm: this.filing.incoterm,
+      valuationBasis: lane.basis,
+      lines: computed.lines.map(line => ({ sku: line.sku, hsCode: line.hsCode, quantity: line.quantity, customsValue: line.customsValue, rate: `${line.rate} (${line.rateBasis})`, duty: line.duty })),
+      goodsValue: computed.goodsValue,
+      importDuties: computed.duties,
+      customsFees: computed.feeLines.map(fee => `${fee.name} ${fee.amount}`),
+      importVat: computed.importVat,
+      freight: quote ? CustomsEngine.usd(quote.totalCents) : null,
+      breakdown: computed.breakdown.map(row => ({ item: row.item, amount: row.amount, paidBy: row.paidBy })),
+      totalPayable: computed.totalPayable,
+      totalPayableUsd: computed.totalPayableUsd,
+      documentsOnFile: `${documents.length - missing.length} of ${documents.length}`,
+      marginGuardrail: margin.status,
+      marginGuardrailPass: margin.status === "pass",
+      marginNote: margin.status === "pass"
+        ? "The private margin check passed. The figures stay in this browser."
+        : "The private margin check is below the exporter's floor. Sealing needs acknowledgeMarginWarning. The figures stay in this browser.",
+      sly_data: {
+        private_margin_check: `Gross margin ${CustomsEngine.pct(margin.marginBp)} against a floor of ${CustomsEngine.pct(margin.floorBp)} (${margin.status}).`,
+      },
+    };
+    if (blockers.length) {
+      preview.reason = blockers.join(" ");
+      preview.blockers = blockers;
+    }
+    this.lastPreview = { version: this.version, computed, margin, ready: preview.ready };
+    return preview;
+  }
+
+  /**
+   * The check seal_customs_filing runs first, also used by the confirmation dialog.
+   * Changes nothing.
+   *
+   * :param args: {expectedVersion, expectedTotalPayableUsd, declarantName, acknowledgeMarginWarning?}.
+   * :return: {ok: true, preview, declarant} or a refusal.
+   */
+  checkSeal(args) {
+    const declarant = typeof args.declarantName === "string" ? args.declarantName.trim().replace(/\s+/g, " ") : "";
+    if (declarant.length < 2 || declarant.length > 80) {
+      return { ok: false, reason: "Give the declarant's full name (2 to 80 characters).", field: "declarantName" };
+    }
+    if (this.sealing) {
+      return { ok: false, reason: "A seal is already being signed.", field: "status" };
+    }
+    if (args.expectedVersion !== this.version) {
+      return { ok: false, reason: `The filing changed: it is at version ${this.version}, not ${args.expectedVersion}. Preview it again and pass the new version and total.`, field: "expectedVersion" };
+    }
+    const preview = this.previewClearanceFiling();
+    if (!preview.ok) {
+      return { ok: false, reason: preview.reason, field: "filing" };
+    }
+    if (Math.round(Number(args.expectedTotalPayableUsd) * 100) !== Math.round(preview.totalPayableUsd * 100)) {
+      return { ok: false, reason: `The total payable is ${preview.totalPayable}, not ${CustomsEngine.usd(Math.round(Number(args.expectedTotalPayableUsd) * 100))}. Confirm the new total with the visitor first.`, field: "expectedTotalPayableUsd" };
+    }
+    if (preview.marginGuardrail !== "pass" && args.acknowledgeMarginWarning !== true) {
+      return { ok: false, reason: "The private margin check is below the exporter's floor. Seal only if the visitor accepts that, with acknowledgeMarginWarning true.", field: "acknowledgeMarginWarning" };
+    }
+    return { ok: true, preview: preview, declarant: declarant };
+  }
+
+  /**
+   * The public manifest that the seal covers.
+   *
+   * :param declarant: The declarant's name.
+   * :param nonce: A random hex nonce for the tax ID commitment.
+   * :return: Plain JSON.
+   */
+  sealedManifest(declarant, nonce) {
+    const computed = CustomsEngine.compute(this.filing);
+    const lane = CustomsData.DESTINATIONS[this.filing.destination];
+    return {
+      schema: "portdesk-preclearance-v1",
+      dataset: CustomsData.DATASET,
+      exporter: CustomsData.EXPORTER.name,
+      exporterTaxIdCommitment: Digest.sha256Hex(`portdesk-tax-id-v1\n${this.vault.values.taxId}\n${nonce}`),
+      commitmentNonce: nonce,
+      declarant: declarant,
+      lane: { origin: CustomsData.EXPORTER.originPort, destination: lane.port, country: this.filing.destination },
+      incoterm: this.filing.incoterm,
+      claimPreference: this.filing.claimPreference,
+      lines: computed.lines.map(line => ({ sku: line.sku, hsCode: line.hsCode, quantity: line.quantity, customsValueCents: line.goodsValueCents, dutyCents: line.dutyCents })),
+      freightQuoteToken: this.filing.freightQuote.token,
+      documents: this.documents().map(doc => doc.id),
+      totals: { goodsValueCents: computed.goodsValueCents, dutiesCents: computed.dutiesCents, feesCents: computed.feesCents, importVatCents: computed.importVatCents, totalPayableCents: computed.totalPayableCents, totalPayable: computed.totalPayable },
+    };
+  }
+
+  /**
+   * Seal the filing: check it again, then sign a Pre-Clearance Certificate with ECDSA
+   * P-256 over the manifest's SHA-256 digest. Cannot be undone.
+   *
+   * :param args: {expectedVersion, expectedTotalPayableUsd, declarantName, acknowledgeMarginWarning?}.
+   * :return: A promise of the receipt, or a refusal.
+   */
+  async sealCustomsFiling(args) {
+    const check = this.checkSeal(args);
+    if (!check.ok) {
+      return check;
+    }
+    this.sealing = true;
+    try {
+      if (!this.signingKey) {
+        this.signingKey = await CustomsSeal.createKey(this.subtle);
+      }
+      const nonceBytes = new Uint8Array(16);
+      globalThis.crypto.getRandomValues(nonceBytes);
+      const nonce = Array.from(nonceBytes, byte => byte.toString(16).padStart(2, "0")).join("");
+      const manifest = this.sealedManifest(check.declarant, nonce);
+      const certificate = await CustomsSeal.sign(manifest, this.signingKey, this.clock().toISOString(), this.subtle);
+      this.sealed = { certificate, manifest, margin: this.lastPreview?.margin };
+    } finally {
+      this.sealing = false;
+    }
+    this.changed();
+    const cert = this.sealed.certificate;
+    return {
+      ok: true,
+      status: "sealed",
+      filingId: cert.filingId,
+      manifestDigest: cert.manifestDigest,
+      signature: `${cert.signature.slice(0, 24)}…`,
+      algorithm: "ECDSA P-256 with SHA-256 (Web Crypto, signed in this browser)",
+      totalPayable: this.sealed.manifest.totals.totalPayable,
+      signedAt: cert.signedAt,
+      note: "This is the exporter's pre-clearance seal, not a customs authority decision. Verify it with the Verify button on the page.",
+      version: this.version,
+      sly_data: {
+        private_seal_ledger: `Sealed for tax ID ${this.vault.values.taxId}; margin check ${this.sealed.margin ? this.sealed.margin.status : "n/a"}.`,
+      },
+    };
+  }
+
+  /**
+   * Verify the current seal against the sealed manifest. Page only.
+   *
+   * :return: A promise of {valid, reason}.
+   */
+  async verifySeal() {
+    if (!this.sealed) {
+      return { valid: false, reason: "Nothing is sealed yet." };
+    }
+    return CustomsSeal.verify(this.sealed.certificate, this.sealed.manifest, this.subtle);
+  }
+}
+
+/**
+ * Holds the one page object.
+ */
+export class App {
+  static page = new ClearanceDesk({
+    storage: typeof localStorage !== "undefined" ? localStorage : null,
+    partnerPage: () => (typeof document !== "undefined" && document.getElementById?.("harborquote-link")?.href) || "http://localhost:8081/",
+  });
+}
+
+// Render only in a browser. Node tests import this module without a page.
+if (typeof window !== "undefined" && typeof document !== "undefined" && document.body) {
+  const { DeskView } = await import("./desk-view.js");
+  DeskView.mount(App.page);
+}

@@ -1,0 +1,162 @@
+// oaw-audit: both sites pass every check, from a folder and over HTTP, and copies of
+// HarborQuote with one deliberate spec violation each fail the right check.
+import assert from "node:assert/strict";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import test from "node:test";
+import { Auditor, UrlSource, toMarkdown } from "../tools/oaw-audit/auditor.mjs";
+import { DirSource, main } from "../tools/oaw-audit/cli.mjs";
+import { ROOT } from "./helpers.mjs";
+
+async function auditDir(folder, exec = true) {
+  const source = new DirSource(folder);
+  return Auditor.audit(source, exec ? { importModule: rel => import(`${pathToFileURL(source.resolve(rel)).href}?t=${Math.random()}`) } : {});
+}
+
+function status(report, id) {
+  return report.checks.find(check => check.id === id).status;
+}
+
+/**
+ * Copy HarborQuote to a temp folder, apply one change, audit it, and clean up.
+ *
+ * :param change: async (dir) => void.
+ * :return: A promise of the report.
+ */
+async function violated(change) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "oaw-audit-"));
+  try {
+    await cp(path.join(ROOT, "peer"), dir, { recursive: true });
+    await change(dir);
+    return await auditDir(dir);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function edit(file, from, to) {
+  const text = await readFile(file, "utf8");
+  assert.ok(text.includes(from), `${path.basename(file)} has no ${from}`);
+  await writeFile(file, text.replace(from, to));
+}
+
+test("PortDesk and HarborQuote pass all 12 checks with 0 warnings, executed and static", async () => {
+  for (const folder of ["site", "peer"]) {
+    for (const exec of [true, false]) {
+      const report = await auditDir(path.join(ROOT, folder), exec);
+      const problems = report.checks.filter(check => check.status !== "PASS").map(check => `${check.id}: ${JSON.stringify(check.findings.filter(f => f.level !== "pass" && f.level !== "info"))}`);
+      assert.deepEqual(problems, [], `${folder} (${exec ? "exec" : "static"})`);
+      assert.equal(report.checks.length, 12);
+      assert.equal(report.summary.score, 100);
+    }
+  }
+});
+
+test("a write shared with every site fails the callerOrigins audit", async () => {
+  const report = await violated(dir => edit(path.join(dir, "quote-actions.js"), 'name: "check_port_congestion",', 'name: "check_port_congestion",\n        effect: "write",').then(() => edit(path.join(dir, "quote-actions.js"), 'description: "Read the congestion level, buffer days and note for one destination port or airport, or for all of them. Changes nothing.",\n        effect: "read",', 'description: "Read the congestion level.",')));
+  assert.equal(status(report, "C06"), "FAIL");
+  assert.match(JSON.stringify(report.checks.find(c => c.id === "C06")), /check_port_congestion: write action is shared with every site/);
+});
+
+test("demo_mode, a TODO and a hardcoded API key fail the anti-pattern scan", async () => {
+  const report = await violated(async dir => {
+    const file = path.join(dir, "harborquote.network.json");
+    const config = JSON.parse(await readFile(file, "utf8"));
+    config.demo_mode = true;
+    config.metadata.description = "TODO: describe";
+    await writeFile(file, JSON.stringify(config, null, 2));
+    await writeFile(path.join(dir, "config.js"), `export const KEY = "sk-or-v1-${"a1".repeat(32)}";\n`);
+  });
+  const c08 = report.checks.find(c => c.id === "C08");
+  assert.equal(c08.status, "FAIL");
+  const text = JSON.stringify(c08.findings);
+  assert.match(text, /demo_mode is defined/);
+  assert.match(text, /TODO left/);
+  assert.match(text, /config\.js contains what looks like a OpenRouter key/);
+});
+
+test("an edited runtime file and an edited bridge page fail C04 and C05", async () => {
+  const report = await violated(async dir => {
+    await writeFile(path.join(dir, "runtime", "actions.js"), `${await readFile(path.join(dir, "runtime", "actions.js"), "utf8")}\n// local patch\n`);
+    await writeFile(path.join(dir, "bridge", "action-bridge.html"), "<!doctype html><title>bridge</title>");
+  });
+  assert.equal(status(report, "C04"), "FAIL");
+  assert.match(JSON.stringify(report.checks.find(c => c.id === "C04")), /runtime\/actions\.js differs/);
+  assert.equal(status(report, "C05"), "FAIL");
+});
+
+test("discovery files out of step with the manifest fail C03", async () => {
+  const report = await violated(dir => writeFile(path.join(dir, "agent-mcp.json"), JSON.stringify({ protocol: "nsdeploy-agent-mcp/v1", network: "other" })));
+  assert.equal(status(report, "C03"), "FAIL");
+});
+
+test("a partner with no consent label and no allowed origin fails C09; to_downstream \"*\" fails C11", async () => {
+  const report = await violated(async dir => {
+    const file = path.join(dir, "harborquote.network.json");
+    const config = JSON.parse(await readFile(file, "utf8"));
+    const front = config.tools.find(agent => agent.name === "harborquote_desk");
+    front.tools.push("https://partner.example/partner_network");
+    front.allow = { to_downstream: { sly_data: ["*"] } };
+    await writeFile(file, JSON.stringify(config, null, 2));
+  });
+  const c09 = JSON.stringify(report.checks.find(c => c.id === "C09"));
+  assert.equal(status(report, "C09"), "FAIL");
+  assert.match(c09, /has no link_labels entry/);
+  assert.match(c09, /is not in allowed_peers/);
+  assert.equal(status(report, "C11"), "FAIL");
+});
+
+test("an irreversible action without an expected version or amount fails C07", async () => {
+  const report = await violated(dir => writeFile(path.join(dir, "site-actions.js"), `import { App } from "./app.js";
+export function registerActions(actions) {
+  actions.register({
+    name: "book_space",
+    description: "Book container space.",
+    effect: "irreversible",
+    inputSchema: { type: "object", additionalProperties: false, properties: { lane: { type: "string" } } },
+    execute: () => ({ ok: true }),
+  });
+}
+`));
+  assert.equal(status(report, "C07"), "FAIL");
+  assert.match(JSON.stringify(report.checks.find(c => c.id === "C07")), /book_space: has no expected\* argument/);
+});
+
+test("over HTTP, the auditor reads a served site and its headers, and the CLI writes Markdown", async () => {
+  const folder = path.join(ROOT, "peer");
+  const server = http.createServer(async (request, response) => {
+    const rel = decodeURIComponent(new URL(request.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
+    try {
+      const body = await readFile(path.join(folder, rel));
+      response.writeHead(200, { "Access-Control-Allow-Origin": "*" });
+      response.end(body);
+    } catch (error) {
+      response.writeHead(404);
+      response.end();
+    }
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const source = await UrlSource.resolve(`${base}/harborquote`);
+    assert.equal(source.base, `${base}/`, "a network URL resolves to its site folder");
+    const report = await Auditor.audit(source);
+    assert.equal(report.summary.status, "PASS", JSON.stringify(report.checks.filter(c => c.status !== "PASS")));
+    assert.match(toMarkdown(report), /\| C06 callerOrigins scope audit \| PASS \|/);
+    const out = path.join(await mkdtemp(path.join(os.tmpdir(), "oaw-md-")), "report.md");
+    const log = console.log;
+    console.log = () => {};
+    try {
+      assert.equal(await main([`${base}/`, "--markdown", "--out", out]), 0);
+    } finally {
+      console.log = log;
+    }
+    assert.match(await readFile(out, "utf8"), /Result: \*\*PASS\*\*, score 100\/100/);
+    await rm(path.dirname(out), { recursive: true, force: true });
+  } finally {
+    server.close();
+  }
+});

@@ -1,0 +1,85 @@
+{
+  "brand": "PortDesk Clearance Assistant",
+  "networks": [
+    {
+      "name": "portdesk",
+      "front_man": "portdesk_desk",
+      "hocon": "./portdesk.network.json",
+      "description": "Ask PortDesk to classify export cargo, estimate duties, fees and VAT, get a HarborQuote freight quote and seal a signed pre-clearance filing.",
+      "tags": [
+        "agentified-website",
+        "customs",
+        "export",
+        "tariffs"
+      ],
+      "sample_queries": [
+        "What HS code and EU duty rate apply to our frozen shrimp, and what documents does it need?",
+        "Switch this filing to Japan under DDP and add 400 cartons of frozen tuna loins.",
+        "Get an ocean freight quote from HarborQuote for this shipment and attach it.",
+        "Preview the filing and seal it. The declarant is Nguyen Thi Lan.",
+        "Can you submit this to EU customs and pay the duties for us?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://ngominhphuong.github.io"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only the partner sites in allowed_peers (HarborQuote), after the visitor agrees, plus page-local actions."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "portdesk",
+    "front_man": "portdesk_desk",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#132238"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "portdesk",
+        "front_man": "portdesk_desk",
+        "aliases": [
+          "portdesk",
+          "portdesk_desk"
+        ],
+        "url": "portdesk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_export_state",
+      "classify_and_calculate_duties",
+      "add_or_update_cargo",
+      "preview_clearance_filing",
+      "seal_customs_filing"
+    ]
+  }
+}

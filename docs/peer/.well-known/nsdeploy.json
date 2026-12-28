@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "harborquote",
+      "front_man": "harborquote_desk",
+      "aliases": [
+        "harborquote",
+        "harborquote_desk"
+      ],
+      "url": "harborquote"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}
