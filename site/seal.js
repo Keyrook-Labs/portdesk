@@ -1,9 +1,12 @@
 // The Pre-Clearance Certificate: an ECDSA P-256 signature over the SHA-256 digest of the
 // sealed manifest, made with Web Crypto in the visitor's browser. The private key is
 // created non-extractable for this page session; the certificate carries the public key
-// as a JWK, so anyone can verify it offline. A sealed filing exports as a self-contained
-// .portdesk-seal.json bundle (manifest, digest, signature, public key as JWK and SPKI);
-// verifyCertificateBundle() checks any such file with nothing but Web Crypto.
+// as a JWK, so anyone can verify it offline. A compliance approver's decision is a second
+// signature, the countersignature, made with the approver's own key over the decision and
+// the seal's manifest digest. A sealed filing exports as a self-contained
+// .portdesk-seal.json bundle (manifest, digest, signature, public key as JWK and SPKI, and
+// the countersignature when there is one); verifyCertificateBundle() checks any such file
+// with nothing but Web Crypto.
 import { Digest } from "./digest.js";
 
 // Names that belong to the confidential ledger (sly_data). None may appear in a bundle.
@@ -16,6 +19,8 @@ export class CustomsSeal {
   static ALGORITHM = { name: "ECDSA", namedCurve: "P-256" };
   static SIGN = { name: "ECDSA", hash: "SHA-256" };
   static BUNDLE_FORMAT = "portdesk-seal-bundle/1";
+  static APPROVER_ROLE = "compliance-approver";
+  static DECISIONS = Object.freeze(["approved", "held"]);
 
   /**
    * Create a session key pair. The private key cannot be exported.
@@ -76,6 +81,66 @@ export class CustomsSeal {
   }
 
   /**
+   * Countersign a seal with the approver's decision. The signature covers the canonical
+   * JSON of every member but itself, the manifest digest and filing ID among them.
+   *
+   * :param certificate: The declarant's certificate from sign().
+   * :param record: {decision: "approved" or "held", reason, earlierHolds: [{reason,
+   *   decidedAt}], decidedAt}.
+   * :param key: The approver's key from createKey(), not the declarant's.
+   * :param subtle: The SubtleCrypto to use.
+   * :return: A promise of the countersignature.
+   */
+  static async countersign(certificate, { decision, reason = "", earlierHolds = [], decidedAt }, key, subtle = globalThis.crypto.subtle) {
+    const payload = {
+      role: CustomsSeal.APPROVER_ROLE,
+      decision,
+      reason,
+      earlierHolds: earlierHolds.map(hold => ({ reason: hold.reason, decidedAt: hold.decidedAt })),
+      filingId: certificate.filingId,
+      manifestDigest: certificate.manifestDigest,
+      decidedAt,
+      publicKey: key.publicJwk,
+    };
+    const signature = await subtle.sign(CustomsSeal.SIGN, key.privateKey, new TextEncoder().encode(Digest.canonical(payload)));
+    return { ...payload, signature: CustomsSeal.base64url(signature) };
+  }
+
+  /**
+   * Check a countersignature against the certificate it countersigns.
+   *
+   * :return: A promise of {valid, reason}.
+   */
+  static async verifyCountersignature(countersignature, certificate, subtle = globalThis.crypto.subtle) {
+    const value = countersignature;
+    const key = value?.publicKey;
+    const wellFormed = value && typeof value === "object" && !Array.isArray(value)
+      && value.role === CustomsSeal.APPROVER_ROLE && CustomsSeal.DECISIONS.includes(value.decision)
+      && ["reason", "filingId", "manifestDigest", "decidedAt", "signature"].every(field => typeof value[field] === "string")
+      && Array.isArray(value.earlierHolds) && value.earlierHolds.every(hold => typeof hold?.reason === "string" && typeof hold?.decidedAt === "string")
+      && key && key.kty === "EC" && key.crv === "P-256" && typeof key.x === "string" && typeof key.y === "string";
+    if (!wellFormed) {
+      return { valid: false, reason: "The countersignature is malformed." };
+    }
+    if (value.filingId !== certificate.filingId || value.manifestDigest !== certificate.manifestDigest) {
+      return { valid: false, reason: "The countersignature belongs to another filing." };
+    }
+    if (key.x === certificate.publicKey.x && key.y === certificate.publicKey.y) {
+      return { valid: false, reason: "The countersignature uses the declarant's own key, so it is not a second signature." };
+    }
+    const { signature, ...payload } = value;
+    try {
+      const publicKey = await subtle.importKey("jwk", { kty: key.kty, crv: key.crv, x: key.x, y: key.y, ext: true }, CustomsSeal.ALGORITHM, false, ["verify"]);
+      const ok = await subtle.verify(CustomsSeal.SIGN, publicKey, CustomsSeal.fromBase64url(signature), new TextEncoder().encode(Digest.canonical(payload)));
+      return ok
+        ? { valid: true, reason: "Countersignature valid: ECDSA P-256 over the approver's decision and the manifest digest." }
+        : { valid: false, reason: "The countersignature does not verify with the approver's public key." };
+    } catch (error) {
+      return { valid: false, reason: "The countersignature could not be checked." };
+    }
+  }
+
+  /**
    * Verify a certificate against a manifest.
    *
    * :param certificate: A certificate from sign().
@@ -110,9 +175,10 @@ export class CustomsSeal {
 
   /**
    * Build the downloadable certificate bundle for a sealed filing. Only the signed public
-   * manifest and the certificate are copied; the confidential ledger is never read.
+   * manifest, the certificate and the countersignature are copied; the confidential ledger
+   * is never read.
    *
-   * :param sealed: {certificate, manifest} from ClearanceDesk.sealed.
+   * :param sealed: {certificate, manifest, countersignature?} from ClearanceDesk.sealed.
    * :param subtle: The SubtleCrypto to use (for the SPKI form of the public key).
    * :return: A promise of the bundle (plain JSON).
    */
@@ -127,6 +193,7 @@ export class CustomsSeal {
       certificate: { algorithm, filingId, manifestDigest, signedAt, publicKey: jwk, signature },
       publicKeySpki: CustomsSeal.base64(await subtle.exportKey("spki", key)),
       manifest: structuredClone(sealed.manifest),
+      ...(sealed.countersignature ? { countersignature: structuredClone(sealed.countersignature) } : {}),
     };
     const leaked = CustomsSeal.privateKeysIn(bundle);
     if (leaked.length) {
@@ -159,13 +226,14 @@ export class CustomsSeal {
 
   /**
    * Verify a certificate bundle on its own: parse it, check its fields, re-hash the
-   * canonical manifest, check the SPKI matches the JWK, and run crypto.subtle.verify.
+   * canonical manifest, check the SPKI matches the JWK, run crypto.subtle.verify and check
+   * the countersignature when the bundle carries one.
    *
    * :param input: The bundle, or its JSON text.
    * :param subtle: The SubtleCrypto to use.
-   * :return: A promise of {valid, code, reason, filingId?, manifest?}. code is one of
-   *   verified, malformed, missing-fields, unsupported, digest-mismatch, key-mismatch,
-   *   key-invalid, signature-invalid.
+   * :return: A promise of {valid, code, reason, filingId?, manifest?, countersignature?}.
+   *   code is one of verified, malformed, missing-fields, unsupported, digest-mismatch,
+   *   key-mismatch, key-invalid, signature-invalid, countersignature-invalid.
    */
   static async verifyBundle(input, subtle = globalThis.crypto.subtle) {
     let bundle = input;
@@ -235,7 +303,15 @@ export class CustomsSeal {
     if (!ok) {
       return { valid: false, code: "signature-invalid", filingId, reason: "Signature invalid: the digest matches the manifest, but the ECDSA P-256 signature does not verify with the certificate's public key. The digest or certificate was recomputed without the private key." };
     }
-    return { valid: true, code: "verified", filingId, manifest: bundle.manifest, reason: `Manifest re-hashed to SHA-256 ${digest.slice(0, 16)}…; ECDSA P-256 signature verified with the certificate's public key.` };
+    let countersigned = "";
+    if (bundle.countersignature !== undefined) {
+      const second = await CustomsSeal.verifyCountersignature(bundle.countersignature, cert, subtle);
+      if (!second.valid) {
+        return { valid: false, code: "countersignature-invalid", filingId, reason: second.reason };
+      }
+      countersigned = ` Countersigned by the compliance approver: ${bundle.countersignature.decision === "approved" ? "approved" : "held for inspection"}.`;
+    }
+    return { valid: true, code: "verified", filingId, manifest: bundle.manifest, ...(bundle.countersignature ? { countersignature: bundle.countersignature } : {}), reason: `Manifest re-hashed to SHA-256 ${digest.slice(0, 16)}…; ECDSA P-256 signature verified with the certificate's public key.${countersigned}` };
   }
 }
 

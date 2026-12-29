@@ -2,13 +2,15 @@
 // HarborQuote's action bridge, with no model and no API key, and keeps a copy of every
 // message on the bridge's MessagePort. ConsentGate asks the visitor first: only "approve"
 // looks up or opens the bridge. The runtime's own ActionBridgeClient does the talking,
-// through sly-guard.js; this module only taps its port. WireAudit then searches everything
-// sent for the private ledger, and LeakProbe attacks the guard with the filing's own
-// private values. No DOM here, so the Node tests run the same code.
+// through sly-guard.js on the way out and injection-guard.js on the way back; this module
+// only taps its port. WireAudit then searches everything sent for the private ledger, and
+// LeakProbe attacks the guard with the filing's own private values. No DOM here, so the
+// Node tests run the same code.
 import { ActionBridgeClient } from "./runtime/action-transport.js";
 import { CustomsData } from "./customs-data.js";
 import { CustomsEngine } from "./customs-engine.js";
 import { SlyGuard } from "./sly-guard.js";
+import { InjectionGuard } from "./injection-guard.js";
 
 /**
  * Runs the two-origin handshake and records it.
@@ -45,7 +47,8 @@ export class CrossOriginWire {
   }
 
   /**
-   * Record every message a connected MessagePort sends and receives.
+   * Record every message a connected MessagePort sends and receives. A received copy is
+   * screened by injection-guard.js, so the panel shows only screened partner text.
    *
    * :param port: The bridge client's port.
    * :param frames: The list to append {direction, data} to.
@@ -53,33 +56,50 @@ export class CrossOriginWire {
   static tap(port, frames) {
     const send = port.postMessage.bind(port);
     const receive = port.onmessage;
+    const sent = new Map();
     port.postMessage = (message, ...rest) => {
+      sent.set(message.id, message);
       frames.push({ direction: "sent", data: structuredClone(message) });
       send(message, ...rest);
     };
     port.onmessage = event => {
-      frames.push({ direction: "received", data: structuredClone(event.data) });
+      frames.push({ direction: "received", data: CrossOriginWire.screened(event.data, sent.get(event.data?.id)) });
       receive.call(port, event);
     };
+  }
+
+  // A reply frame as the panel may show it.
+  static screened(data, request) {
+    if (!request || typeof data?.ok !== "boolean") {
+      return null;
+    }
+    const { id, ok } = data;
+    return ok
+      ? { id, ok, value: InjectionGuard.usable(InjectionGuard.screen(request.type, request.name, data.value)) }
+      : { id, ok, error: InjectionGuard.text(typeof data.error === "string" ? data.error : "").text };
   }
 
   /**
    * Open the peer's bridge in a hidden frame, read what it shares and make each call.
    *
    * :param options: {bridgeUrl, calls, win, createClient, now}. Tests replace the last three.
+   *   A client may set expectedOrigin when its frame announces another origin than the
+   *   bridge's address, as a sandboxed frame does.
    * :return: A promise of {ok, verified, peerOrigin, readyOrigin, handshakeMs, shared,
-   *   frames, exchanges, guard, error?}; guard holds sly-guard's report on each call. A
-   *   connection or call that fails is reported, not thrown.
+   *   frames, exchanges, guard, screens, error?}; guard holds sly-guard's report on each
+   *   call and screens injection-guard's report on each reply. A connection or call that
+   *   fails is reported, not thrown.
    */
   static async run({ bridgeUrl, calls, win = globalThis.window, createClient = url => new ActionBridgeClient(url, "HarborQuote Freight Desk"), now = () => performance.now() }) {
     const peerOrigin = new URL(bridgeUrl).origin;
-    const report = { ok: false, verified: false, bridgeUrl, peerOrigin, readyOrigin: null, handshakeMs: null, shared: [], frames: [], exchanges: [], guard: [] };
+    const report = { ok: false, verified: false, bridgeUrl, peerOrigin, readyOrigin: null, handshakeMs: null, shared: [], frames: [], exchanges: [], guard: [], screens: [] };
     const client = createClient(bridgeUrl);
     client.onGuard = checked => {
       if (checked.type === "execute") {
         report.guard.push(checked);
       }
     };
+    client.onScreen = screened => report.screens.push(screened);
     // The origin the bridge announced itself from, as this window received it.
     const watch = event => {
       if (event.data?.protocol === CrossOriginWire.PROTOCOL && event.data.type === "ready" && event.source && event.source === client.frame?.contentWindow) {
@@ -91,7 +111,7 @@ export class CrossOriginWire {
       const started = now();
       await client.connect();
       report.handshakeMs = now() - started;
-      report.verified = report.readyOrigin === peerOrigin;
+      report.verified = report.readyOrigin === (client.expectedOrigin || peerOrigin);
       CrossOriginWire.tap(client.port, report.frames);
       report.shared = (await client.request("catalog")).map(action => action.name);
       for (const call of calls) {
@@ -131,6 +151,10 @@ export class CrossOriginWire {
       exchange.reason = String(error.message || error);
     }
     exchange.latencyMs = now() - started;
+    const screen = report.screens.findLast(entry => entry.action === name);
+    if (screen && (screen.quarantined.length || screen.rejected.length)) {
+      exchange.screen = screen;
+    }
     const frames = report.frames.slice(first);
     exchange.sent = frames.find(frame => frame.direction === "sent")?.data ?? null;
     exchange.received = frames.find(frame => frame.direction === "received")?.data ?? null;
@@ -217,7 +241,7 @@ export class WireAudit {
   static PRIVATE_NAMES = new Set([...SlyGuard.NAMES.keys(), "slydata"]);
   // These fields hold weights, volumes, HS codes and message numbers, never money, so an
   // amount that happens to equal one of them is not a leak.
-  static NOT_MONEY = new Set(["grossKg", "volumeM3", "hsCodes", "id"]);
+  static NOT_MONEY = new Set(["grossKg", "volumeM3", "hsCodes", "id", "limit"]);
   static LABELS = { mode: "Mode", cargoClass: "Cargo class", volumeM3: "Volume, m³" };
 
   /**
@@ -359,7 +383,7 @@ export class LeakProbe {
     const safe = !WireAudit.scan([dryRun.payload], ledger).leaks.length;
     const report = bridgeUrl && safe
       ? await CrossOriginWire.run({ bridgeUrl, calls: [{ name, args: attempted }], ...options })
-      : { ok: false, verified: false, peerOrigin: null, shared: [], frames: [], exchanges: [], guard: [] };
+      : { ok: false, verified: false, peerOrigin: null, shared: [], frames: [], exchanges: [], guard: [], screens: [] };
     const guarded = report.guard[0] || dryRun.report;
     const sent = report.frames.filter(frame => frame.direction === "sent").map(frame => frame.data);
     const posted = report.exchanges[0]?.sent || null;

@@ -107,8 +107,8 @@ test("a declarant name that holds a private value gets no audit", async () => {
   const floor = desk => SlyGuard.ledger(desk).find(secret => secret.key === "marginFloorUsd").strings[0];
   const { desk } = await sealedDesk();
   for (const [name, field] of [[`Lan ${PRIVATE.taxId}`, "exporterTaxId"], ["Lan vn tax_0399517", "exporterTaxId"], [`Lan, floor ${floor(desk)}`, "marginFloorUsd"], ["Lan 158.41", "unitCostCents"]]) {
-    const sealed = await sealedDesk({ declarant: name });
-    const result = await audit(sealed.desk, sealed.bundle);
+    const manifest = { ...desk.sealed.manifest, declarant: name };
+    const result = await audit(desk, await foreignBundle(manifest, desk.sealed.certificate.filingId));
     assert.equal(result.ok, false, name);
     assert.ok(result.reason.includes(field), result.reason);
     assert.ok(!result.reason.includes(PRIVATE.taxId) && !("markdown" in result));

@@ -80,6 +80,11 @@ const STEP_TARGETS = { cargo: "cargo-block", freight: "freight", documents: "doc
 export class DeskView {
   // What the Cross-Origin Wire measured, for the audit export. wire-panel.js sets it.
   static evidence = () => null;
+  // "exporter" or "approver". approver-view.js switches it, and while it is "approver"
+  // this view draws only the masthead, so no private value returns to the page.
+  static role = "exporter";
+  // Switches to the approver's screen. approver-view.js sets it.
+  static openApprover = () => {};
 
   /**
    * Render now, re-render on every change, and wire the controls.
@@ -97,6 +102,7 @@ export class DeskView {
     $("add-line-form").addEventListener("submit", DeskView.onAddLine);
     $("seal-form").addEventListener("submit", DeskView.onSeal);
     $("preview-button").addEventListener("click", DeskView.onPreview);
+    $("submit-approval").addEventListener("click", DeskView.onSubmitApproval);
     $("vault-edit").addEventListener("click", DeskView.openVault);
     // Any downloaded certificate can be checked here, before or after sealing.
     $("cert-file-button").addEventListener("click", () => $("cert-file").click());
@@ -121,6 +127,9 @@ export class DeskView {
     const desk = DeskView.desk;
     const state = desk.getExportState();
     DeskView.renderMeta(state);
+    if (DeskView.role === "approver") {
+      return;
+    }
     DeskView.renderCorridors(state);
     DeskView.renderRoute(state);
     DeskView.renderFields(state);
@@ -315,8 +324,10 @@ export class DeskView {
       ...item("Lane", `VNCLI → ${state.destinationPort.split(" ")[0]}`, "mono"),
     );
     const tag = $("filing-state");
-    tag.textContent = state.status === "sealed" ? "Sealed" : "Draft";
-    tag.classList.toggle("sealed", state.status === "sealed");
+    const sealed = state.status === "sealed";
+    const held = state.complianceReview?.onHold;
+    tag.textContent = held ? "Held" : sealed ? "Sealed" : state.complianceReview?.status === "submitted" ? "In review" : "Draft";
+    tag.classList.toggle("sealed", sealed || held);
   }
 
   static renderFields(state) {
@@ -741,6 +752,7 @@ export class DeskView {
           ...row("Signed", `${cert.signedAt.slice(0, 10)} ${cert.signedAt.slice(11, 19)} UTC`),
           ...row("Manifest", `SHA-256 ${cert.manifestDigest.slice(0, 24)}…`),
           ...row("Signature", `${cert.signature.slice(0, 24)}…`),
+          ...(sealed.countersignature ? row("Approver", sealed.countersignature.decision === "approved" ? "Countersigned · approved" : "Countersigned · held for inspection") : []),
         ),
         h("div", { class: "row" },
           h("button", { type: "button", class: "button-ink small", id: "verify-seal", onclick: () => DeskView.verify("genuine") }, "Verify signature"),
@@ -948,8 +960,57 @@ export class DeskView {
     return check;
   }
 
+  /**
+   * Where the compliance review stands, with a jump to the approver's screen.
+   */
+  static renderReview() {
+    const desk = DeskView.desk;
+    const review = desk.complianceSummary();
+    const box = $("review-status");
+    const time = iso => (iso ? `${iso.slice(11, 16)} UTC` : "");
+    const open = () => h("button", { type: "button", class: "link-button", id: "open-approver", onclick: () => DeskView.openApprover() }, "Open approver view →");
+    let tone = "";
+    let parts = [];
+    if (desk.sealed?.countersignature?.decision === "approved") {
+      tone = "ok";
+      parts = [`Countersigned by the Compliance Approver · ${time(desk.sealed.countersignature.decidedAt)}`];
+    } else if (review?.onHold) {
+      tone = "bad";
+      parts = [`Held for inspection: ${desk.review.holds.at(-1).reason}. `,
+        desk.sealed ? "Only the approver can release it. " : review.status === "submitted" ? "Submitted again, waiting for the approver. " : "Address it, then submit for approval again. ",
+        open()];
+    } else if (review?.status === "submitted") {
+      tone = review.changedSinceSubmission ? "warn" : "ok";
+      parts = review.changedSinceSubmission
+        ? ["The filing changed after you submitted it. Submit it again."]
+        : [`Submitted for approval · v${desk.review.submission.version} · ${time(review.submittedAt)}. `, open()];
+    } else if (desk.sealed) {
+      parts = ["The Compliance Approver can countersign this seal. ", open()];
+    }
+    box.className = `review-status ${tone}`;
+    box.replaceChildren(...parts);
+    $("submit-approval").disabled = Boolean(review?.status === "submitted" && !review.changedSinceSubmission);
+  }
+
+  static onSubmitApproval() {
+    const desk = DeskView.desk;
+    const preview = desk.previewClearanceFiling({ ignoreHold: true });
+    const result = desk.submitForApproval({
+      expectedVersion: preview.version,
+      expectedTotalPayableUsd: preview.totalPayableUsd || 0,
+      declarantName: $("declarant").value,
+      acknowledgeMarginWarning: $("ack-margin").checked,
+    });
+    $("seal-error").textContent = result.ok ? "" : result.reason;
+    if (result.ok) {
+      $("preview-box").hidden = true;
+      $("open-approver")?.focus({ preventScroll: true });
+    }
+  }
+
   static renderSeal(state) {
     const sealed = DeskView.desk.sealed;
+    DeskView.renderReview();
     $("seal-form").hidden = Boolean(sealed);
     const stamp = $("stamp-box");
     if (!sealed) {
@@ -1165,7 +1226,7 @@ export class DeskView {
    * :return: An element.
    */
   static externalBadge(check, name, text) {
-    const causes = { malformed: "Not a certificate file", "missing-fields": "Missing fields", unsupported: "Unsupported algorithm", "digest-mismatch": "Digest tampered", "key-mismatch": "Public key swapped", "key-invalid": "Invalid public key", "signature-invalid": "Signature invalid" };
+    const causes = { malformed: "Not a certificate file", "missing-fields": "Missing fields", unsupported: "Unsupported algorithm", "digest-mismatch": "Digest tampered", "key-mismatch": "Public key swapped", "key-invalid": "Invalid public key", "signature-invalid": "Signature invalid", "countersignature-invalid": "Countersignature invalid" };
     const at = `${new Date().toISOString().slice(11, 19)} UTC`;
     const mark = check.valid ? s("path", { d: "M4 10.5l4 4 8-9" }) : s("path", { d: "M5 5l10 10M15 5L5 15" });
     const body = [h("strong", {}, check.valid ? "External certificate verified" : "External certificate rejected")];
@@ -1181,7 +1242,8 @@ export class DeskView {
         ...row("Declarant", String(m.declarant ?? "—")),
         ...row("Lane", m.lane ? `${m.lane.origin} → ${m.lane.destination}` : "—"),
         ...row("Exporter pays", String(m.totals?.totalPayable ?? "—")),
-        ...row("Incoterm", String(m.incoterm ?? "—"))));
+        ...row("Incoterm", String(m.incoterm ?? "—")),
+        ...(check.countersignature ? row("Approver", check.countersignature.decision === "approved" ? "Countersigned: approved" : `Countersigned: held. ${check.countersignature.reason}`) : [])));
       const note = h("span", { class: "audit-note", role: "status" });
       const report = (tone, message) => {
         note.className = `audit-note ${tone}`;

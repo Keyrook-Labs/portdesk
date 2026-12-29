@@ -145,7 +145,8 @@ export class SandboxReplay {
       return;
     }
     SandboxReplay.running = true;
-    const buttons = [document.getElementById("replay-start"), document.getElementById("replay-start-top")];
+    // The role stays put while the replay runs on the declarant's desk.
+    const buttons = [document.getElementById("replay-start"), document.getElementById("replay-start-top"), ...document.querySelectorAll('input[name="persona"]')];
     for (const button of buttons) {
       button.disabled = true;
     }

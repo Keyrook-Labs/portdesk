@@ -3,9 +3,8 @@
 //   docs/peer/       HarborQuote
 //   docs/.nojekyll   so Pages serves .well-known/
 //
-// The partner URL is configurable. By default HarborQuote is docs/peer/ on the same Pages
-// site; set HARBORQUOTE_URL to the network URL of a HarborQuote deployed on another
-// origin (such as Cloudflare Pages), and PortDesk calls it there, with a consent card.
+// The default partner is the published HarborQuote on its own origin. HARBORQUOTE_URL
+// can point to another HTTPS HarborQuote network, including the bundled docs/peer copy.
 //
 // Usage:
 //   PAGES_BASE=https://<user>.github.io/<repo>/ node scripts/build-pages.mjs
@@ -19,7 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseExternalAgent } from "../site/runtime/kernel.js";
 import { safeName } from "../site/runtime/runner.js";
-import { buildOne } from "./build-networks.mjs";
+import { buildOne, syncAuditor } from "./build-networks.mjs";
 import { PUBLISHED, readAttestation, signAndReport, signSources } from "./sign-attestations.mjs";
 import { Auditor } from "../tools/oaw-audit/auditor.mjs";
 import { DirSource } from "../tools/oaw-audit/cli.mjs";
@@ -30,7 +29,7 @@ const LOCAL_PARTNER = "http://localhost:8081/harborquote";
 const BUILDER = path.join(ROOT, "vendor", "agentify-website", "scripts", "build_network.mjs");
 
 const pagesBase = new URL(process.env.PAGES_BASE || "https://keyrook-labs.github.io/portdesk/");
-const partner = process.env.HARBORQUOTE_URL || new URL("peer/harborquote", pagesBase.href.endsWith("/") ? pagesBase : `${pagesBase.href}/`).href;
+const partner = process.env.HARBORQUOTE_URL || new URL("harborquote", PUBLISHED.harborquote).href;
 const partnerUrl = new URL(partner);
 if (partnerUrl.protocol !== "https:") {
   throw new Error(`HARBORQUOTE_URL must use https on a hosted site, not ${partner}.`);
@@ -38,6 +37,7 @@ if (partnerUrl.protocol !== "https:") {
 const toolName = safeName(parseExternalAgent(partner, partnerUrl.origin).agentName);
 
 const skip = source => !/(^|\/)\.DS_Store$/.test(source);
+await syncAuditor();
 await signSources();
 // The last build's attestations: kept as they are if this build writes the same files.
 const lastAttestation = { docs: await readAttestation(DOCS), peer: await readAttestation(path.join(DOCS, "peer")) };

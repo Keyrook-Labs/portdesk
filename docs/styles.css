@@ -98,6 +98,12 @@ p { margin: 0 0 8px; }
   background: var(--card); border: 1px solid var(--ink); border-radius: 2px; padding: 5px 12px; cursor: pointer;
 }
 .nav-button:hover { background: var(--ink); color: #fff; }
+/* The role switch: who is at the desk. The approver's side is inked crimson. */
+.persona { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.persona-label { font: italic 12px var(--serif); color: var(--ink-3); white-space: nowrap; }
+.persona .segmented label { font: 600 12px/1.25 var(--sans); white-space: nowrap; }
+.persona .segmented label:has(input[value="approver"]:checked) { background: var(--crimson); }
+.persona + .nav-button { margin-left: 0; }
 
 /* Replay strip -------------------------------------------------------------------- */
 .replay-strip {
@@ -637,7 +643,9 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
 
 /* Cross-Origin Wire: the wire-room log between the two origins --------------------- */
 .wire { width: min(1200px, calc(100% - 40px)); margin: 14px auto 0; padding: 0; border-top: 3px solid var(--ink); }
-.wire-head { display: flex; align-items: center; gap: 16px; padding: 9px 16px; }
+.wire-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 9px 16px; }
+.wire-actions { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.wire-drills { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px 10px; }
 .wire-title { flex: none; }
 .wire-title .form-no { margin: 0; }
 .sheet .wire-title h2 { font-size: 19px; }
@@ -805,6 +813,91 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
 .tamper-count.bad { color: var(--crimson); font-weight: 600; }
 .tamper-lab .link-button { justify-self: start; }
 
+/* The 3-site check: HarborQuote and BeaconGrid on either side of PortDesk --------- */
+.trust { display: grid; gap: 8px; border-top: 3px double var(--ink); padding-top: 10px; }
+.trust p { margin: 0; }
+.trust-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
+.trust-head h3 { font-size: 16px; }
+.trio {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.5fr) minmax(0, 0.95fr) minmax(0, 0.5fr) minmax(0, 1.15fr); align-items: center; gap: 10px;
+  padding: 9px 14px; background: var(--well); border: 1px solid var(--rule); border-radius: 3px; box-shadow: var(--recess);
+}
+.trio-port { align-self: start; }
+.trio-port .route-mark { grid-row: 1 / span 6; align-self: start; }
+.trio-port.peer .route-mark { grid-row: 1 / span 6; }
+.trio-link { display: grid; justify-items: center; gap: 4px; min-width: 0; text-align: center; }
+.trio-link .wire-track { justify-self: stretch; }
+.trio-link[data-tone="ok"] .wire-track { color: var(--emerald); }
+.trio-link[data-tone="warn"] .wire-track { color: var(--ochre); }
+.trio-note { font-size: 12px; color: var(--ink-2); }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.checks li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 7px; align-items: start; font-size: 12px; line-height: 1.4; }
+.checks .proof-mark { width: 16px; height: 16px; padding: 2px; }
+.checks li.ok .proof-mark { background: var(--emerald); }
+.checks li.warn .proof-mark { background: var(--ochre); }
+.checks li.pending .proof-mark { background: var(--rule-strong); stroke: #fff; fill: #fff; }
+.trust-checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; }
+.kv.trust-listing { grid-template-columns: 74px minmax(0, 1fr); font-size: 12px; }
+.trust-bytes { font: 700 12px var(--mono); color: var(--emerald); }
+.trust-sent summary { cursor: pointer; font-size: 12px; color: var(--ink-2); }
+.trust-sent pre { max-height: 180px; margin: 6px 0 0; padding: 7px 10px; overflow: auto; font-size: 11px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; background: #FBF8F0; border: 1px solid var(--rule); box-shadow: var(--recess); }
+.inject .leak-col pre { max-height: 250px; }
+.inject-findings { gap: 4px; }
+
+/* The compliance approver's blind review ------------------------------------------ */
+.approver { width: min(1200px, calc(100% - 40px)); margin: 14px auto 0; padding: 14px 18px 18px; border-top: 3px solid var(--crimson); }
+.approver-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; padding-bottom: 10px; border-bottom: 3px double var(--ink); }
+.approver-head h1 { flex-wrap: wrap; }
+.blind-badge { margin: 0; padding: 7px 12px; font: 700 12px/1.3 var(--mono); letter-spacing: 0.05em; color: var(--crimson); border: 3px double var(--crimson); border-radius: 3px; background: #FDF6F4; transform: rotate(-0.4deg); }
+.state-tag.review-submitted { border-color: var(--teal); color: var(--teal); }
+.state-tag.review-approved { border-color: var(--emerald); color: var(--emerald); }
+.state-tag.review-stale, .state-tag.review-held, .state-tag.review-held-sealed { border-color: var(--crimson); color: var(--crimson); }
+.approver-decision { display: grid; gap: 8px; margin: 10px 0 12px; padding: 10px 12px; background: var(--well); border: 1px solid var(--rule-strong); border-left: 4px solid var(--ochre); border-radius: 3px; }
+.approver-decision.approved { border-left-color: var(--emerald); background: var(--wash-emerald); }
+.approver-decision.held, .approver-decision.held-sealed, .approver-decision.stale { border-left-color: var(--crimson); }
+.approver-summary { margin: 0; font-size: 13px; }
+.approver-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+.hold-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hold-group select { font: 13px var(--sans); color: var(--ink); max-width: 100%; padding: 6px 8px; border: 1px solid var(--rule-strong); border-top-color: #A99D86; border-radius: 2px; background: #FBF8F0; box-shadow: var(--recess); }
+.approver-status { margin: 0; font: 600 12px/1.4 var(--mono); overflow-wrap: anywhere; }
+.approver-status:empty { display: none; }
+.approver-status.ok { color: var(--emerald); }
+.approver-status.warn { color: var(--ochre); }
+.approver-status.bad { color: var(--crimson); }
+.countersign-record { display: grid; gap: 6px; }
+.countersign-stamp { justify-self: start; margin: 0; padding: 5px 12px; font: 700 14px var(--mono); letter-spacing: 0.04em; color: var(--emerald); border: 3px double var(--emerald); border-radius: 3px; background: #F4FAF6; transform: rotate(-0.5deg); }
+.countersign-record .kv { grid-template-columns: 92px minmax(0, 1fr); font-size: 12px; }
+.approver-grid { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 18px; align-items: start; }
+.approver-main { min-width: 0; }
+.approver-facts { display: grid; grid-template-columns: 1.2fr 1.35fr 0.72fr 1fr; margin-bottom: 8px; border: 1px solid var(--rule-strong); background: #FFFCF4; }
+.approver-fact { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px 10px 7px; border-right: 1px solid var(--rule); }
+.approver-fact:last-child { border-right: 0; }
+.approver-fact .bl-value { font-size: 13px; }
+.approver-lines { font-size: 12.5px; }
+.approver-lines td { padding: 5px 8px; }
+.approver-totals { margin: 6px 0 0; font-size: 12px; color: var(--ink-2); }
+.approver .fta-savings { margin-top: 8px; }
+.approver-quote { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 3px; background: var(--card); }
+.approver-quote p { margin: 0 0 4px; font-size: 12.5px; }
+.approver-quote .quote-provenance { margin: 0; }
+.approver-quote-head { display: flex; justify-content: space-between; gap: 8px; }
+.approver-side { display: grid; gap: 8px; min-width: 0; }
+.approver-side .checks { gap: 2px; }
+.approver-side h3 { margin-bottom: 5px; padding-bottom: 4px; font-size: 14px; border-bottom: 1px solid var(--rule); }
+.withheld { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 10px; margin: 0; }
+.withheld dt { font-size: 11.5px; color: #744310; }
+.withheld dd { display: flex; align-items: baseline; gap: 8px; margin: 0; }
+.redacted { flex: none; align-self: center; width: 46px; height: 9px; border-radius: 1px; background: var(--ink); }
+.why { min-width: 0; font-size: 10.5px; line-height: 1.3; color: var(--ink-3); }
+.approver-scan { margin: 7px 0 0; font: 700 11px/1.4 var(--mono); color: var(--emerald); }
+.approver-scan.bad { color: var(--crimson); }
+/* Where the review stands, on the declarant's Seal card. */
+.review-status { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
+.review-status:empty { display: none; }
+.review-status.ok { color: var(--emerald); }
+.review-status.warn { color: var(--ochre); }
+.review-status.bad { color: var(--crimson); }
+
 /* Colophon ----------------------------------------------------------------------- */
 .colophon { width: min(1200px, calc(100% - 40px)); margin: 28px auto 0; padding: 14px 0 30px; border-top: 1px solid var(--rule); font-size: 12px; color: var(--ink-3); }
 .colophon a { color: var(--ink-2); }
@@ -838,7 +931,11 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
   .route-node.to .route-code, .route-node.to .route-name { grid-column: 2; }
   .assistant-review dl { grid-template-columns: 1fr; gap: 0; }
   .assistant-review dd { margin-bottom: 8px; }
-  .wire-flow, .wire-panes, .wire-diff, .wire-calls, .leak-diff, .consent-diff { grid-template-columns: minmax(0, 1fr); }
+  .wire-flow, .wire-panes, .wire-diff, .wire-calls, .leak-diff, .consent-diff, .trio, .trust-checks, .approver-grid { grid-template-columns: minmax(0, 1fr); }
+  .persona { margin-left: 0; flex-wrap: wrap; }
+  .wire-drills { margin-left: 0; }
+  .approver-facts { grid-template-columns: 1fr 1fr; }
+  .approver-lines { display: block; overflow-x: auto; }
   .wire-port.peer { grid-template-columns: 22px minmax(0, 1fr); text-align: left; }
   .wire-port.peer .route-mark { grid-column: 1; }
   .wire-port.peer > :not(.route-mark) { grid-column: 2; }
@@ -852,7 +949,7 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
   html, body { background: #fff; }
   body { font-size: 10.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .protocol-bar, .sections, .replay-strip, .wire, .assistant, dialog, #freight, #ledger, #decision,
-  #add-line-form, #seal-form, #preview-box, #cert-check, .seal-band .row, .proofs, .audit-note, #stamp-box .row,
+  #add-line-form, #seal-form, #preview-box, #review-status, #cert-check, .seal-band .row, .proofs, .audit-note, #stamp-box .row,
   #stamp-box .verify-result, .colophon p:last-child, .icon-button, .route-strip, .journey, .step-cue, .corridors, .attest-pill { display: none !important; }
   input, select, .segmented, .segmented label, .load-strip, .bl-grid, .fw-grid { box-shadow: none !important; }
   .journey-flash { animation: none; }

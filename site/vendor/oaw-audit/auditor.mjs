@@ -13,7 +13,7 @@
 // reasons.
 import { RUNTIME_FINGERPRINT } from "./runtime-fingerprint.mjs";
 
-export const AUDITOR_VERSION = "0.3.2";
+export const AUDITOR_VERSION = "2.1.0";
 
 /**
  * Reads a site over HTTP(S). Works in Node and, for CORS-enabled sites, in a browser.

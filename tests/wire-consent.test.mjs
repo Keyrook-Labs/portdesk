@@ -153,7 +153,7 @@ async function mountPanel(t) {
       return null;
     }
   }
-  const page = new Map(["wire", "wire-run", "wire-guard", "wire-toggle", "wire-body", "wire-status", "wire-peer", "peer-base", "freight-mode", "freight-error"].map(id => {
+  const page = new Map(["wire", "wire-run", "wire-guard", "wire-beacon", "wire-inject", "wire-toggle", "wire-body", "wire-status", "wire-peer", "peer-base", "freight-mode", "freight-error"].map(id => {
     const element = new Element("div");
     element.setAttribute("id", id);
     return [id, element];
@@ -181,7 +181,7 @@ async function mountPanel(t) {
   });
   t.mock.method(HarborQuoteClient, "base", async () => PEER_BASE);
   t.mock.method(HarborQuoteClient, "discover", async () => `${PEER_BASE}/harborquote`);
-  Object.assign(WirePanel, { consent: null, declined: null, result: null, guard: null });
+  Object.assign(WirePanel, { consent: null, declined: null, result: null, guard: null, beacon: null, beaconDeclined: null, injection: null });
   await WirePanel.mount();
   const click = id => $(id).listeners.get("click")();
   return { $, click, frames: () => frames, bridge, spies, fetched };
@@ -254,4 +254,19 @@ test("Test Leak Guard sends 0 bytes when unapproved or declined and keeps consen
   assert.ok(WirePanel.declined, "declined state is preserved");
   assert.ok(WirePanel.guard?.probe?.safe, "local guard strip still verified");
   assert.equal(WirePanel.guard?.probe?.posted, false, "nothing was posted over the bridge");
+});
+
+test("the BeaconGrid consent button shows the approved targets and the Decline button sends nothing", async t => {
+  const panel = await mountPanel(t);
+  await panel.click("wire-beacon");
+  const card = panel.$("wire-consent-card").textContent;
+  for (const entry of ["https://keyrook-labs.github.io/beacongrid/", "https://harborquote-peer.pages.dev", "search_agent_directory", "get_registry_state", "Approve & Verify 3 Sites", "Decline — Send 0 Bytes"]) {
+    assert.ok(card.includes(entry), entry);
+  }
+  assert.deepEqual(panel.fetched, []);
+  await panel.click("wire-decline");
+  assert.deepEqual(counts(panel.spies), { connect: 0, request: 0, dispose: 0, fetch: 0 });
+  assert.deepEqual([panel.frames(), panel.bridge.received], [0, []]);
+  assert.match(panel.$("wire-body").textContent, /CONSENT DECLINED · 0 bytes sent to https:\/\/keyrook-labs.github.io\/beacongrid\//);
+  assert.equal(WirePanel.evidence().beacon, null);
 });

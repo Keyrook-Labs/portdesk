@@ -13,6 +13,7 @@
     <script type="module" src="sandbox-replay.js"></script>
     <script type="module" src="auditor-panel.js"></script>
     <script type="module" src="wire-panel.js"></script>
+    <script type="module" src="approver-view.js"></script>
     <script type="module" src="attestation.js"></script>
   </head>
   <body>
@@ -35,34 +36,48 @@
       <dl class="filing-meta" id="filing-meta" aria-label="Filing status"></dl>
     </header>
     <nav class="sections" aria-label="Sections">
-      <a href="#manifest">Manifest</a>
-      <a href="#duties">Duties &amp; landed cost</a>
-      <a href="#freight">Freight</a>
-      <a href="#documents">Documents</a>
-      <a href="#seal">Seal</a>
-      <a href="#wire">Cross-Origin Wire</a>
-      <a href="#assistant">Assistant</a>
+      <a href="#manifest" data-view="exporter">Manifest</a>
+      <a href="#duties" data-view="exporter">Duties &amp; landed cost</a>
+      <a href="#freight" data-view="exporter">Freight</a>
+      <a href="#documents" data-view="exporter">Documents</a>
+      <a href="#seal" data-view="exporter">Seal</a>
+      <a href="#wire" data-view="exporter">Cross-Origin Wire</a>
+      <a href="#assistant" data-view="exporter">Assistant</a>
+      <div class="persona" role="radiogroup" aria-labelledby="persona-label">
+        <span class="persona-label" id="persona-label">Desk role</span>
+        <div class="segmented">
+          <label><input type="radio" name="persona" value="exporter" checked>Exporter Declarant</label>
+          <label><input type="radio" name="persona" value="approver">Compliance Approver</label>
+        </div>
+      </div>
       <button type="button" id="open-auditor" class="nav-button">Spec Auditor</button>
     </nav>
-    <aside class="replay-strip" aria-label="Recorded replay">
-      <p><strong>No API key at hand?</strong> The recorded replay runs no model: it plays back the assistant's tool calls on this page's real operations and HarborQuote's real action bridge. You answer the consent card and the seal dialog; a labelled demo operator sign-off ticks the documents. Zero-key live 2-origin check, with its own consent card: <a href="#wire">Cross-Origin Wire</a>. Live BYOK Neuro SAN agent delegation, with a visitor consent card: <a href="#assistant">Ask PortDesk</a>.</p>
+    <section id="approver" class="approver sheet" aria-labelledby="approver-heading" hidden></section>
+    <aside class="replay-strip" aria-label="Recorded replay" data-view="exporter">
+      <p><strong>No API key at hand?</strong> The recorded replay runs no model: it plays back the assistant's tool calls on this page's real operations and HarborQuote's real action bridge. You answer the consent card and the seal dialog; a labelled demo operator sign-off ticks the documents. Zero-key live checks, each with its own consent card: <a href="#wire">Cross-Origin Wire</a>. Live BYOK Neuro SAN agent delegation, with a visitor consent card: <a href="#assistant">Ask PortDesk</a>.</p>
       <button type="button" id="replay-start-top" class="button-outline">Run the recorded replay</button>
     </aside>
-    <section id="wire" class="wire sheet" aria-labelledby="wire-heading">
+    <section id="wire" class="wire sheet" aria-labelledby="wire-heading" data-view="exporter">
       <header class="wire-head">
         <div class="wire-title">
           <p class="form-no">Form PD-W · Wire log between two origins</p>
           <h2 id="wire-heading">Cross-Origin Wire</h2>
         </div>
-        <p class="wire-consent">The handshake asks first; Test Leak Guard does not. <strong id="wire-peer">HarborQuote</strong> gets only corridor, mode, cargo class, container, weight, volume and HS codes. Prices, tax ID and margin stay here.</p>
-        <button type="button" id="wire-run" class="button-ink">Run Live 2-Origin Handshake</button>
-        <button type="button" id="wire-guard" class="button-guard">Test Leak Guard</button>
+        <p class="wire-consent">Both live checks ask you first; the guard drills keep private values here. <strong id="wire-peer">HarborQuote</strong> gets only corridor, mode, cargo class, container, weight, volume and HS codes. Prices, tax ID and margin stay here.</p>
         <button type="button" id="wire-toggle" class="button-outline small" aria-expanded="false" aria-controls="wire-body">Show</button>
+        <div class="wire-actions">
+          <button type="button" id="wire-run" class="button-ink">Run Live 2-Origin Handshake</button>
+          <button type="button" id="wire-beacon" class="button-outline">Verify HarborQuote via BeaconGrid (3rd Origin)</button>
+          <span class="wire-drills">
+            <button type="button" id="wire-guard" class="button-guard">Test Leak Guard</button>
+            <button type="button" id="wire-inject" class="button-guard">Test Injection Guard</button>
+          </span>
+        </div>
       </header>
       <p class="wire-status" id="wire-status" role="status"></p>
       <div id="wire-body" hidden></div>
     </section>
-    <main class="desk">
+    <main class="desk" data-view="exporter">
       <div class="col-main">
         <section id="manifest" class="sheet" aria-labelledby="manifest-heading">
           <header class="sheet-head form-head">
@@ -189,9 +204,11 @@
             <div class="row">
               <button type="button" id="preview-button" class="button-outline">Preview filing</button>
               <button type="submit" id="seal-button" class="button-crimson">Seal filing</button>
+              <button type="button" id="submit-approval" class="button-outline">Submit for Approval</button>
             </div>
             <p id="seal-error" class="form-error" role="alert"></p>
           </form>
+          <p id="review-status" class="review-status" role="status"></p>
           <div id="preview-box" class="preview-box" hidden></div>
           <div id="stamp-box" hidden></div>
           <div id="cert-check" class="cert-check">
@@ -208,7 +225,7 @@
       </div>
     </main>
 
-    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading" data-view="exporter">
       <header class="sheet-head">
         <p class="form-no">Neuro SAN network · runs in your browser on your own key</p>
         <h2 id="assistant-heading">Ask PortDesk</h2>

@@ -72,18 +72,27 @@ export class ClearanceJourney {
         : `Tick ${missing === 1 ? "the last document" : `the ${missing} remaining documents`} you hold. Only you can; the assistant cannot.`,
     };
 
+    const review = state.complianceReview;
+    const held = !sealed && Boolean(review?.onHold);
+    const waiting = !sealed && !held && review?.status === "submitted" && !review.changedSinceSubmission;
     let sealHint = "Sealing unlocks when cargo, quote and documents are complete.";
     if (sealed) {
-      sealHint = "Filing sealed. Verify the signature, download the certificate or print Form PD-1.";
+      sealHint = review?.status === "approved"
+        ? "Filing sealed and countersigned by the Compliance Approver."
+        : "Filing sealed. Verify the signature, download the certificate or print Form PD-1.";
+    } else if (held) {
+      sealHint = "The Compliance Approver held this filing. Address the reason, then submit it for approval again.";
+    } else if (waiting) {
+      sealHint = "Submitted. Switch to Compliance Approver at the top of the page to countersign or hold it.";
     } else if (ready) {
-      sealHint = "Type the declarant's name and press Seal filing. A dialog asks you to confirm before anything is signed.";
+      sealHint = "Type the declarant's name, then Seal filing, or Submit for Approval to have the Compliance Approver countersign. A dialog asks you to confirm before anything is signed.";
     }
     const seal = {
       id: "seal",
       title: "Cryptographic Seal",
       done: sealed,
-      tone: sealed ? "sealed" : ready ? "ready" : "locked",
-      status: sealed ? "Sealed" : ready ? "Ready to seal" : "After steps 1–3",
+      tone: sealed ? "sealed" : held ? "warn" : ready ? "ready" : "locked",
+      status: sealed ? "Sealed" : held ? "Held by approver" : waiting ? "Awaiting approval" : ready ? "Ready to seal" : "After steps 1–3",
       ref: sealed ? state.seal.filingId : "ECDSA P-256",
       hint: sealHint,
     };

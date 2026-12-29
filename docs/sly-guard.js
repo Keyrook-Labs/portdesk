@@ -40,9 +40,12 @@ export class SlyGuard {
     compare_incoterms: SHIPMENT,
     get_carrier_lanes: Object.freeze(["originPort", "destinationPort"]),
     check_port_congestion: Object.freeze(["port"]),
+    // BeaconGrid's two public directory reads (beacon.js).
+    search_agent_directory: Object.freeze(["query", "limit"]),
+    get_registry_state: Object.freeze([]),
   });
 
-  // The public form of each argument, after HarborQuote's published input schemas.
+  // The public form of each argument, after HarborQuote's and BeaconGrid's input schemas.
   static FORMATS = Object.freeze({
     originPort: portCode,
     destinationPort: portCode,
@@ -53,11 +56,13 @@ export class SlyGuard {
     grossKg: value => Number.isInteger(value) && value >= 1 && value <= 500000,
     volumeM3: value => typeof value === "number" && value >= 0.01 && value <= 2000,
     hsCodes: value => Array.isArray(value) && value.length <= 12 && value.every(code => typeof code === "string" && /^\d{4}\.?\d{2}$/.test(code)),
+    query: value => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9 .-]{0,59}$/.test(value),
+    limit: value => Number.isInteger(value) && value >= 1 && value <= 25,
   });
 
-  // These arguments hold weights, volumes and HS codes, never money, so an amount that
-  // happens to equal one of them is not a leak.
-  static NOT_MONEY = new Set(["grossKg", "volumeM3", "hsCodes"]);
+  // These arguments hold weights, volumes, HS codes and result counts, never money, so an
+  // amount that happens to equal one of them is not a leak.
+  static NOT_MONEY = new Set(["grossKg", "volumeM3", "hsCodes", "limit"]);
 
   // The desk whose private values are searched for. app.js sets it.
   static desk = null;

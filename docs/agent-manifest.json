@@ -32,7 +32,7 @@
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Calls only the partner sites in allowed_peers (HarborQuote), after the visitor agrees, plus page-local actions."
+    "note": "Agents call only the partner sites in allowed_peers (HarborQuote), after the visitor agrees, plus page-local actions. The page's Cross-Origin Wire can also read BeaconGrid's public directory after its own consent card; that is page code, not an agent call."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",

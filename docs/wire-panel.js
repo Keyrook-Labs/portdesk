@@ -3,13 +3,18 @@
 // two-origin handshake (wire.js), and the panel shows the flow between the origins, each
 // call's latency and status, the JSON that went over the bridge's MessagePort and the
 // sly_data boundary audit. The handshake's quote attaches to the filing in one click.
-// Decline stops before HarborQuote is contacted. The other button, Test Leak Guard, is the
-// attack test: with no card, it attaches this filing's private values to a real call and
-// shows what sly-guard stripped before it was posted. DOM methods only.
+// Decline stops before HarborQuote is contacted. A second consent card covers the 3-site
+// check of HarborQuote through BeaconGrid (beacon.js). The two guard drills need no card:
+// Test Leak Guard attaches this filing's private values to a real call and shows what
+// sly-guard stripped before it was posted, and Test Injection Guard screens a simulated
+// compromised partner's reply (injection-drill.js). DOM methods only.
 import { App } from "./app.js";
+import { BeaconVerify } from "./beacon.js";
 import { CustomsEngine } from "./customs-engine.js";
 import { DeskView, h, s } from "./desk-view.js";
 import { HarborQuoteClient } from "./harborquote-client.js";
+import { InjectionDrill } from "./injection-drill.js";
+import { InjectionGuard } from "./injection-guard.js";
 import { ClearanceJourney } from "./journey.js";
 import { sameOriginAsset } from "./runtime/action-transport.js";
 import { ConsentGate, CrossOriginWire, LeakProbe, WireAudit } from "./wire.js";
@@ -18,10 +23,12 @@ const $ = id => document.getElementById(id);
 
 const STATUS = { ok: ["200 OK", "ok"], refused: ["Refused", "warn"], failed: ["Bridge error", "bad"], "not-shared": ["Not shared", "bad"] };
 
-// The two buttons that call HarborQuote: their labels and what they say while working.
+// The wire's buttons: their labels and what they say while working.
 const BUTTONS = {
   "wire-run": ["Run Live 2-Origin Handshake", "Calling HarborQuote…", "Calling HarborQuote across origins…"],
+  "wire-beacon": ["Verify HarborQuote via BeaconGrid (3rd Origin)", "Verifying across 3 sites…", "Asking HarborQuote and BeaconGrid…"],
   "wire-guard": ["Test Leak Guard", "Testing the guard…", "Attaching private values to a quote and sending it through sly-guard…"],
+  "wire-inject": ["Test Injection Guard", "Testing the guard…", "Screening a poisoned partner reply…"],
 };
 
 /**
@@ -37,7 +44,13 @@ export class WirePanel {
   static result = null;
   // {probe, unreachable, version, at} of the last leak guard test.
   static guard = null;
-  // "handshake" or "guard": whichever ran last is shown first.
+  // {card, harbor, publisher, beacon, assessment, audit, at} of the last 3-site check.
+  static beacon = null;
+  // {card, at} of a declined 3-site check.
+  static beaconDeclined = null;
+  // {drill, at} of the last injection guard test.
+  static injection = null;
+  // "handshake", "beacon", "guard" or "inject": whichever ran last is shown first.
   static latest = "handshake";
   static selected = "quote_voyage";
   // Characters of JSON that fit across one message pane.
@@ -49,6 +62,8 @@ export class WirePanel {
   static async mount() {
     $("wire-run").addEventListener("click", () => WirePanel.ask());
     $("wire-guard").addEventListener("click", () => WirePanel.testGuard());
+    $("wire-beacon").addEventListener("click", () => WirePanel.askBeacon());
+    $("wire-inject").addEventListener("click", () => WirePanel.testInjection());
     $("wire-toggle").addEventListener("click", () => WirePanel.toggle($("wire-body").hidden));
     // The audit export reports what this panel measured.
     DeskView.evidence = () => WirePanel.evidence();
@@ -88,9 +103,11 @@ export class WirePanel {
    */
   static async bridgeUrl(folder = null) {
     const base = folder || await HarborQuoteClient.base();
-    const response = await fetch(`${base}/agent-manifest.json`);
+    const response = await fetch(`${base}/agent-manifest.json`, {
+      credentials: "omit", redirect: "error", signal: AbortSignal.timeout(8000),
+    });
     if (!response.ok) {
-      throw new Error(`HarborQuote's manifest answered ${response.status}.`);
+      throw new Error(`The manifest at ${new URL(base).origin} answered ${response.status}.`);
     }
     const manifest = await response.json();
     return sameOriginAsset(base, manifest.actions.bridge);
@@ -131,7 +148,7 @@ export class WirePanel {
     WirePanel.declined = null;
     const card = await WirePanel.card();
     // Test Leak Guard may have started while the partner's address was read.
-    if (WirePanel.latest !== "handshake") {
+    if (DeskView.role !== "exporter" || WirePanel.latest !== "handshake") {
       return;
     }
     if (!card.ok) {
@@ -148,16 +165,54 @@ export class WirePanel {
   }
 
   /**
+   * :return: A promise of BeaconVerify.card()'s result.
+   */
+  static async beaconCard() {
+    try {
+      return BeaconVerify.card(App.page, { peerBase: await HarborQuoteClient.base(), pageOrigin: location.origin });
+    } catch (error) {
+      return { ok: false, reason: `HarborQuote's address could not be read. ${error.message}` };
+    }
+  }
+
+  /**
+   * Open the 3-site consent card. Nothing is sent until the visitor answers it.
+   */
+  static async askBeacon() {
+    if (WirePanel.running) {
+      return;
+    }
+    WirePanel.toggle(true);
+    WirePanel.latest = "beacon";
+    WirePanel.beaconDeclined = null;
+    const card = await WirePanel.beaconCard();
+    if (DeskView.role !== "exporter" || WirePanel.latest !== "beacon") {
+      return;
+    }
+    if (!card.ok) {
+      WirePanel.consent = null;
+      WirePanel.render();
+      WirePanel.status(`Nothing was sent: ${card.reason}`, "bad");
+      return;
+    }
+    WirePanel.consent = card;
+    WirePanel.render();
+    WirePanel.showPanel();
+    $("wire-consent-heading").focus({ preventScroll: true });
+  }
+
+  /**
    * Keep an open card showing what would be sent now: the filing, the mode and the partner
    * address can change while it waits.
    */
   static async syncConsent() {
-    if (!WirePanel.consent) {
+    const original = WirePanel.consent;
+    if (!original) {
       return;
     }
-    const card = await WirePanel.card();
+    const card = await (original.kind === "beacon" ? WirePanel.beaconCard() : WirePanel.card());
     // The visitor may have answered while the partner's address was read.
-    if (!WirePanel.consent) {
+    if (WirePanel.consent !== original) {
       return;
     }
     const focused = document.activeElement?.id;
@@ -179,6 +234,13 @@ export class WirePanel {
       return;
     }
     WirePanel.consent = null;
+    if (card.kind === "beacon") {
+      await BeaconVerify.answer(card, "decline");
+      WirePanel.beaconDeclined = { card, at: WirePanel.now() };
+      WirePanel.render();
+      $("wire-beacon").focus({ preventScroll: true });
+      return;
+    }
     const { peerOrigin } = await ConsentGate.answer(card, "decline");
     WirePanel.declined = { peerOrigin, at: WirePanel.now() };
     WirePanel.render();
@@ -190,7 +252,21 @@ export class WirePanel {
    */
   static async approve() {
     const card = WirePanel.consent;
-    if (!card || WirePanel.running) {
+    if (!card || WirePanel.running || DeskView.role !== "exporter") {
+      return;
+    }
+    const current = await (card.kind === "beacon" ? WirePanel.beaconCard() : WirePanel.card());
+    if (WirePanel.consent !== card) {
+      return;
+    }
+    if (!current.ok || current.peerBase !== card.peerBase || JSON.stringify(current.calls) !== JSON.stringify(card.calls)) {
+      WirePanel.consent = current.ok ? current : null;
+      WirePanel.render();
+      WirePanel.status("The consent details changed. Review the updated details before approving.", "warn");
+      return;
+    }
+    if (card.kind === "beacon") {
+      await WirePanel.approveBeacon(card);
       return;
     }
     const desk = App.page;
@@ -214,7 +290,7 @@ export class WirePanel {
     try {
       const { report } = await ConsentGate.answer(card, "approve", { resolveBridge: WirePanel.bridgeUrl });
       const sent = report.frames.filter(frame => frame.direction === "sent").map(frame => frame.data);
-      WirePanel.result = { report, ledger, audit: WireAudit.scan(sent, ledger), crossed: WireAudit.crossed(sent), version, at: WirePanel.now() };
+      WirePanel.result = { report, card, ledger, audit: WireAudit.scan(sent, ledger), crossed: WireAudit.crossed(sent), version, at: WirePanel.now() };
       WirePanel.selected = report.exchanges[0]?.name || WirePanel.selected;
       WirePanel.render();
     } catch (error) {
@@ -226,6 +302,51 @@ export class WirePanel {
     }
     WirePanel.showPanel();
     $("wire-run").focus({ preventScroll: true });
+  }
+
+  /**
+   * Run the 3-site check the visitor approved and show what each site said.
+   *
+   * :param card: The approved card. Nothing in it comes from the filing but masked values.
+   */
+  static async approveBeacon(card) {
+    const desk = App.page;
+    WirePanel.consent = null;
+    $("wire-decline").disabled = true;
+    $("wire-approve").disabled = true;
+    $("wire-approve").textContent = "Approved · verifying…";
+    WirePanel.busy(true, "wire-beacon");
+    const ledger = WireAudit.ledger(desk);
+    try {
+      const outcome = await BeaconVerify.answer(card, "approve", { resolveBridge: WirePanel.bridgeUrl });
+      const sent = [...outcome.harbor.frames, ...outcome.beacon.frames].filter(frame => frame.direction === "sent").map(frame => frame.data);
+      const audit = WireAudit.scan(sent, ledger);
+      const assessment = BeaconVerify.assess({ card, ...outcome });
+      WirePanel.beacon = { card, ...outcome, assessment: { ...assessment, verified: assessment.verified && !audit.leaks.length }, audit, sent, at: WirePanel.now() };
+      WirePanel.render();
+    } catch (error) {
+      WirePanel.beacon = null;
+      WirePanel.render();
+      WirePanel.status(`The 3-site check stopped: ${error.message}`, "bad");
+    } finally {
+      WirePanel.busy(false);
+    }
+    WirePanel.showPanel();
+    $("wire-beacon").focus({ preventScroll: true });
+  }
+
+  /**
+   * Screen a simulated compromised partner's reply. Local: nothing is sent.
+   */
+  static testInjection() {
+    if (WirePanel.running) {
+      return;
+    }
+    WirePanel.toggle(true);
+    WirePanel.latest = "inject";
+    WirePanel.injection = { drill: InjectionDrill.run(App.page), at: WirePanel.now() };
+    WirePanel.render();
+    WirePanel.showPanel();
   }
 
   /**
@@ -243,14 +364,17 @@ export class WirePanel {
     const mode = DeskView.currentMode(desk.getExportState());
     WirePanel.toggle(true);
     WirePanel.latest = "guard";
-    const consented = Boolean(WirePanel.result && !WirePanel.declined && !WirePanel.consent);
     WirePanel.busy(true, "wire-guard");
     const version = desk.version;
     try {
       // Without visitor approval (or without HarborQuote), prove the strip locally with 0 bytes sent.
+      const prior = WirePanel.result?.card;
+      const current = prior && !WirePanel.declined && !WirePanel.consent ? await WirePanel.card() : null;
+      const consented = current?.ok && DeskView.role === "exporter" && current.version === desk.version
+        && current.peerBase === prior.peerBase && JSON.stringify(current.calls) === JSON.stringify(prior.calls);
       let unreachable = null;
       const bridgeUrl = consented
-        ? await WirePanel.bridgeUrl().catch(error => {
+        ? await WirePanel.bridgeUrl(prior.peerBase).catch(error => {
             unreachable = `Could not reach HarborQuote: ${error.message}`;
             return null;
           })
@@ -344,45 +468,68 @@ export class WirePanel {
   }
 
   static render() {
+    // The approver's screen keeps the panel empty; it redraws when the declarant returns.
+    if (DeskView.role === "approver") {
+      return;
+    }
     const body = $("wire-body");
-    const { result, guard, consent, declined } = WirePanel;
-    // An open card stands alone, so nothing below it reads as already sent.
+    const { result, guard, consent, declined, beacon, beaconDeclined, injection, latest } = WirePanel;
+    // An open card stands alone, apart from a guard drill run while it waits.
     if (consent) {
       WirePanel.status("Waiting for your answer · nothing has been sent", "warn");
-      body.replaceChildren(WirePanel.consentCard(consent));
+      const drill = latest === "inject" && injection ? WirePanel.injected(injection) : latest === "guard" && guard ? WirePanel.leak(guard) : null;
+      body.replaceChildren(consent.kind === "beacon" ? WirePanel.beaconConsentCard(consent) : WirePanel.consentCard(consent), ...(drill ? [drill] : []));
       return;
     }
-    const newest = WirePanel.latest === "guard" && guard ? "guard" : result ? "handshake" : guard ? "guard" : null;
+    const has = { handshake: Boolean(result), guard: Boolean(guard), inject: Boolean(injection), beacon: Boolean(beaconDeclined || beacon) };
+    const newest = has[latest] ? latest : ["handshake", "beacon", "guard", "inject"].find(kind => has[kind]) || null;
+    const declinedStatus = () => [`Handshake declined at ${declined.at} UTC · nothing sent`, "warn"];
+    const earlier = () => (declined ? [WirePanel.declinedBanner(declined), h("p", { class: "wire-earlier" }, "Below: what an earlier run on this page sent, before you declined.")] : []);
     if (!newest) {
-      WirePanel.status(declined ? `Handshake declined at ${declined.at} UTC · nothing sent` : "", declined ? "warn" : "");
+      WirePanel.status(...(declined ? declinedStatus() : ["", ""]));
       body.replaceChildren(declined
         ? WirePanel.declinedBanner(declined)
-        : h("p", { class: "wire-empty" }, "Run the handshake: a consent card comes first, then both calls, the exact messages and the privacy audit. Or Test Leak Guard to watch private values get stripped."));
+        : h("p", { class: "wire-empty" }, "Run the handshake or the BeaconGrid check: a consent card comes first, then live calls, the exact messages and the privacy audit. Or run a guard drill to watch private values get stripped and a poisoned partner reply get blocked."));
       return;
     }
-    const report = newest === "guard" ? guard.probe.report : result.report;
-    const [text, tone] = newest === "guard" ? WirePanel.guardVerdict(guard) : WirePanel.verdict(report);
-    if (declined) {
-      WirePanel.status(`Handshake declined at ${declined.at} UTC · nothing sent`, "warn");
-    } else if (newest === "guard") {
-      const { probe } = guard;
-      const outcome = WirePanel.leaked(probe) ? "LEAK DETECTED" : `${probe.privateFields.length} private fields stripped`;
-      const problem = guard.unreachable || report.error;
-      WirePanel.status(`Test Leak Guard · ${outcome} · ${problem || (probe.posted ? "clean quote_voyage posted to HarborQuote" : "nothing posted")} · captured ${guard.at} UTC`, tone);
-    } else {
-      WirePanel.status(WirePanel.summary(), tone);
-    }
+    WirePanel.status(...{
+      handshake: () => (declined ? declinedStatus() : [WirePanel.summary(), WirePanel.verdict(result.report)[1]]),
+      guard: () => {
+        if (declined) {
+          return declinedStatus();
+        }
+        const { probe } = guard;
+        const outcome = WirePanel.leaked(probe) ? "LEAK DETECTED" : `${probe.privateFields.length} private fields stripped`;
+        const problem = guard.unreachable || probe.report.error;
+        return [`Test Leak Guard · ${outcome} · ${problem || (probe.posted ? "clean quote_voyage posted to HarborQuote" : "nothing posted")} · captured ${guard.at} UTC`, WirePanel.guardVerdict(guard)[1]];
+      },
+      inject: () => [`Test Injection Guard · ${InjectionDrill.verdict(injection.drill)} · simulated partner, nothing sent · ${injection.at} UTC`, injection.drill.blocked ? "ok" : "bad"],
+      beacon: () => WirePanel.beaconStatus(),
+    }[newest]());
     const banner = WirePanel.quoteBanner();
-    const handshake = result
-      ? [...(banner ? [banner] : []), ...(result.report.exchanges.length ? [WirePanel.calls(result.report), WirePanel.exchange(result.report)] : []), WirePanel.audit(result)]
-      : [];
-    const leak = guard ? [WirePanel.leak(guard)] : [];
+    const sections = {
+      handshake: result
+        ? [...(banner ? [banner] : []), ...(result.report.exchanges.length ? [WirePanel.calls(result.report), WirePanel.exchange(result.report)] : []), WirePanel.audit(result)]
+        : [],
+      guard: guard ? [WirePanel.leak(guard)] : [],
+      inject: injection ? [WirePanel.injected(injection)] : [],
+      beacon: [
+        ...(beaconDeclined ? [WirePanel.beaconDeclinedBanner(beaconDeclined)] : []),
+        ...(beaconDeclined && beacon ? [h("p", { class: "wire-earlier" }, "Below: what an earlier check on this page sent, before you declined.")] : []),
+        ...(beacon ? [WirePanel.trust(beacon)] : []),
+      ],
+    };
+    // The two-origin diagram heads a handshake or leak test. A test that never reached
+    // HarborQuote has no second origin to draw.
+    const report = newest === "guard" ? guard.probe.report : newest === "handshake" ? result.report : null;
+    const flow = report?.peerOrigin ? [WirePanel.flow(report, ...(newest === "guard" ? WirePanel.guardVerdict(guard) : WirePanel.verdict(report)))] : [];
+    const order = [newest, ...["handshake", "beacon", "guard", "inject"].filter(kind => kind !== newest)];
+    const wireFirst = newest === "handshake" || newest === "guard";
     body.replaceChildren(
-      ...(declined ? [WirePanel.declinedBanner(declined), h("p", { class: "wire-earlier" }, "Below: what an earlier run on this page sent, before you declined.")] : []),
-      // A test that never reached HarborQuote has no second origin to draw.
-      ...(report.peerOrigin ? [WirePanel.flow(report, text, tone)] : []),
+      ...(wireFirst ? earlier() : []),
+      ...flow,
       h("p", { class: "wire-stale", id: "wire-stale", hidden: true }, "The filing changed after this run. These are the messages sent then."),
-      ...(newest === "guard" ? [...leak, ...handshake] : [...handshake, ...leak]),
+      ...order.flatMap(kind => (kind === "handshake" && !wireFirst ? [...earlier(), ...sections[kind]] : sections[kind])),
     );
     WirePanel.markStale();
   }
@@ -415,6 +562,157 @@ export class WirePanel {
       h("div", { class: "row consent-actions" },
         h("button", { type: "button", class: "button-ink", id: "wire-approve", onclick: () => WirePanel.approve() }, "Approve & Call HarborQuote"),
         h("button", { type: "button", class: "button-outline", id: "wire-decline", onclick: () => WirePanel.decline() }, "Decline — Send 0 Bytes")));
+  }
+
+  /**
+   * The 3-site consent card: both addresses, the two public reads, what else is read and
+   * what stays.
+   *
+   * :param card: From BeaconVerify.card().
+   */
+  static beaconConsentCard(card) {
+    const column = (cls, title, sub, rows) => h("div", { class: `wire-col ${cls}` },
+      h("p", { class: "wire-col-title" }, h("strong", {}, title), h("span", {}, sub)),
+      h("table", { "aria-label": title }, h("tbody", {}, ...rows)));
+    const row = (name, value) => h("tr", {}, h("th", { scope: "row", class: "mono" }, name), h("td", { class: "mono" }, value));
+    return h("section", { class: "consent-card", id: "wire-consent-card", "aria-labelledby": "wire-consent-heading" },
+      h("p", { class: "form-no" }, "Visitor consent card · a partner site and a directory"),
+      h("h3", { id: "wire-consent-heading", tabindex: "-1" }, "Verify HarborQuote through BeaconGrid?"),
+      h("p", { class: "consent-target" }, "BeaconGrid ", h("code", { id: "wire-consent-origin" }, card.beaconBase), " HarborQuote ", h("code", { id: "wire-consent-peer" }, card.peerOrigin)),
+      h("p", { class: "consent-lead" }, `PortDesk will ask ${BeaconVerify.LABEL} two public, read-only questions, open HarborQuote's bridge to list what it shares, and check HarborQuote's publisher attestation. Nothing is sent until you approve.${card.sharesOrigin ? " BeaconGrid is published on this page's web origin, so its bridge runs sandboxed, with no access to this page or its storage." : ""}${card.localPeer ? ` This copy asks ${new URL(card.localPeer).host} for quotes, which no public directory can list, so this check covers the published HarborQuote.` : ""}`),
+      h("div", { class: "consent-diff" },
+        column("crossed", "Will be asked · public, read-only", "0 private sly_data bytes", [
+          ...card.calls.map(call => row(call.name, WirePanel.flat(call.args))),
+          row("HarborQuote catalog", "no arguments"),
+          row("attestation.json + files", "public GET requests"),
+        ]),
+        column("locked", `Stays here · ${card.kept.length} private sly_data fields`, "never sent", card.kept.map(secret => row(secret.key, secret.masked)))),
+      h("div", { class: "row consent-actions" },
+        h("button", { type: "button", class: "button-ink", id: "wire-approve", onclick: () => WirePanel.approve() }, "Approve & Verify 3 Sites"),
+        h("button", { type: "button", class: "button-outline", id: "wire-decline", onclick: () => WirePanel.decline() }, "Decline — Send 0 Bytes")));
+  }
+
+  static beaconDeclinedBanner({ card, at }) {
+    return h("section", { class: "consent-declined", "aria-labelledby": "wire-beacon-declined-heading" },
+      h("h3", { id: "wire-beacon-declined-heading", class: "consent-stamp" }, `CONSENT DECLINED · 0 bytes sent to ${card.beaconBase} · bridge not contacted`),
+      h("p", {}, `You declined at ${at} UTC. Neither BeaconGrid nor HarborQuote (${card.peerOrigin}) was contacted: no manifest was read, no frame opened and no message posted.`));
+  }
+
+  static beaconStatus() {
+    const { beacon, beaconDeclined } = WirePanel;
+    if (beaconDeclined) {
+      return [`3-site check declined at ${beaconDeclined.at} UTC · nothing sent`, "warn"];
+    }
+    const passed = beacon.assessment.checks.filter(check => check.ok).length;
+    return beacon.assessment.verified
+      ? [`HarborQuote verified across 3 sites · approved by you · ${beacon.audit.privateBytes} private bytes crossed · captured ${beacon.at} UTC`, "ok"]
+      : [`3-site check: ${passed} of ${beacon.assessment.checks.length} checks passed · approved by you · ${beacon.audit.privateBytes} private bytes crossed · captured ${beacon.at} UTC`, "warn"];
+  }
+
+  /**
+   * The 3-site result: the three origins with their round trips, the checks, the
+   * directory's listing and what was sent.
+   */
+  static trust(run) {
+    const { card, harbor, publisher, beacon, assessment, audit, sent } = run;
+    const { entry, directory, checks, verified } = assessment;
+    const time = value => (value === null || value === undefined ? "—" : WirePanel.ms(value));
+    const port = (cls, name, origin, detail) => h("div", { class: `wire-port trio-port ${cls}` },
+      s("svg", { class: "route-mark", viewBox: "0 0 24 24", "aria-hidden": "true" }, s("circle", { cx: 12, cy: 12, r: 9 }), s("circle", { cx: 12, cy: 12, r: 3.6, class: "core" })),
+      h("span", { class: "wire-name" }, name),
+      h("code", { class: "wire-origin" }, origin),
+      ...detail.map(line => h("span", { class: "wire-detail mono" }, line)));
+    const link = (ok, label) => h("div", { class: "trio-link", "data-tone": ok ? "ok" : "warn" },
+      h("span", { class: "wire-track", "aria-hidden": "true" }),
+      h("span", { class: "wire-meta" }, label));
+    const calls = beacon.exchanges.map(exchange => `${exchange.name} ${exchange.status === "ok" ? time(exchange.latencyMs) : exchange.status}`);
+    const origins = new Set([location.origin, card.peerOrigin, card.sharesOrigin ? "null" : card.beaconOrigin]).size;
+    return h("section", { class: "trust", "aria-labelledby": "trust-heading" },
+      h("header", { class: "trust-head" },
+        h("h3", { id: "trust-heading" }, "3-site trust check · HarborQuote via BeaconGrid"),
+        h("p", { class: `wire-verdict ${verified ? "ok" : "bad"}` }, `${verified ? "HarborQuote verified" : "Not fully verified"} · ${audit.privateBytes} private bytes crossed`)),
+      h("div", { class: "trio" },
+        port("peer-left", "HarborQuote", card.peerOrigin, [
+          `bridge handshake ${time(harbor.handshakeMs)} · ${harbor.shared.length} reads`,
+          `attestation ${publisher.state === "verified" ? "verified" : publisher.state} in ${time(publisher.ms)}`,
+        ]),
+        link(harbor.verified, "bridge + attestation"),
+        port("home", "PortDesk", location.origin, ["this page · consent, guards, checks"]),
+        link(beacon.verified, "search + state"),
+        port("peer", "BeaconGrid", card.sharesOrigin ? "opaque sandbox origin" : card.beaconOrigin, [
+          card.beaconBase.replace(/^https:\/\//, ""),
+          `handshake ${time(beacon.handshakeMs)}`,
+          ...calls,
+        ])),
+      h("p", { class: "trio-note" }, card.sharesOrigin
+        ? `${origins} isolated browser origins. BeaconGrid is published on PortDesk's web origin, so its bridge ran sandboxed with an opaque origin of its own: it could not read PortDesk's storage, page or API key.`
+        : `${origins} separate web origins.`),
+      h("ul", { class: "checks trust-checks" }, ...checks.map(check => WirePanel.tick(check.ok, check.text))),
+      entry
+        ? h("dl", { class: "kv trust-listing" },
+          h("dt", {}, "Listing"), h("dd", {}, `${entry.name} · ${entry.listing}`),
+          h("dt", {}, "Address"), h("dd", { class: "mono" }, entry.url),
+          h("dt", {}, "Declared"), h("dd", { class: "mono" }, entry.actions.join(", ") || "none"),
+          h("dt", {}, "Directory"), h("dd", {}, directory ? `${directory.indexed} sites indexed, ${directory.callableByPeers} callable by others · snapshot ${directory.snapshotAt || "—"}` : "not reported"))
+        : null,
+      h("p", { class: "trust-bytes" }, audit.leaks.length
+        ? `LEAK: ${audit.leaks.map(leak => leak.what).join(", ")}`
+        : `0 private fields or values in ${audit.messages} messages sent on both bridge ports (${audit.bytes} bytes).`),
+      h("details", { class: "trust-sent" },
+        h("summary", {}, "Messages sent"),
+        h("pre", { class: "mono", tabindex: "0" }, WirePanel.json(sent))));
+  }
+
+  static tick(ok, text) {
+    return h("li", { class: ok ? "ok" : "warn" },
+      s("svg", { class: "proof-mark", viewBox: "0 0 20 20", "aria-label": ok ? "Passed" : "Attention", role: "img" }, ok ? s("path", { d: "M4 10.5l4 4 8-9" }) : s("path", { d: "M5 5l10 10M15 5L5 15" })),
+      h("span", {}, text));
+  }
+
+  // Partner text with its invisible characters made visible.
+  static reveal(text) {
+    return String(text)
+      .replace(/[\u{E0020}-\u{E007E}]+/gu, run => `‹hidden: ${InjectionGuard.smuggled(run)}›`)
+      .replace(InjectionGuard.INVISIBLE, character => `‹${character.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}›`);
+  }
+
+  /**
+   * The injection drill: what the partner sent beside what PortDesk keeps, and why.
+   */
+  static injected({ drill }) {
+    const { report } = drill;
+    const hidden = report.quarantined.filter(item => item.smuggled);
+    const rules = [...new Set(report.quarantined.flatMap(item => item.rules))];
+    const item = text => WirePanel.tick(true, text);
+    return h("section", { class: `leak inject${drill.blocked ? "" : " bad"}`, "aria-labelledby": "inject-heading" },
+      h("header", { class: "leak-head" },
+        h("h3", { id: "inject-heading", class: "leak-stamp" }, InjectionDrill.verdict(drill)),
+        h("p", { class: "leak-bytes" }, h("strong", {}, `${report.stripped} invisible characters stripped`),
+          h("span", {}, `${report.quarantined.length} strings quarantined · ${report.rejected.length} fields rejected`))),
+      h("p", { class: "leak-reading" }, `Simulated: ${InjectionDrill.PARTNER} answers a quote request with a booking note that tries to take over the assistant. The reply goes through injection-guard.js exactly as a real bridge reply does. Nothing is sent.`),
+      h("div", { class: "leak-diff" },
+        h("figure", { class: "leak-col attempted" },
+          h("figcaption", {}, h("strong", {}, "Received from the partner"), h("span", {}, "invisible characters shown as ‹code›")),
+          h("pre", { class: "mono", tabindex: "0" }, WirePanel.reveal(WirePanel.json(drill.poisoned)))),
+        h("figure", { class: "leak-col posted" },
+          h("figcaption", {}, h("strong", {}, "Screened fields for review"), h("span", {}, "reply refused by injection-guard.js")),
+          h("pre", { class: "mono", tabindex: "0" }, WirePanel.json(drill.kept)))),
+      h("ul", { class: "checks inject-findings" },
+        item(`Quarantined: ${rules.join(", ")}`),
+        hidden.length ? item(`Hidden Unicode tag text decoded and quarantined: “${hidden.map(entry => entry.smuggled).join("; ")}”`) : null,
+        item(`Rejected by the HarborQuote schema: ${report.rejected.filter(entry => entry.reason !== "required field missing").map(entry => `${entry.path} (${entry.reason})`).join("; ")}`),
+        WirePanel.tick(drill.mutated.length === 0, drill.mutated.length ? `Changed: ${drill.mutated.join(", ")}` : `Filing unchanged: ${drill.fields} of ${drill.fields} fields. Public snapshot SHA-256 ${drill.fingerprint.after.slice(0, 16)}… before and after`),
+        WirePanel.tick(drill.privateBytes === 0, `Even if a model obeyed: sly-guard strips ${drill.obeyed.length} private fields from the next message, so ${drill.privateBytes} private bytes would leave`)));
+  }
+
+  /**
+   * :return: The 3-site check's outcome for the approver's screen, or null.
+   */
+  static beaconSummary() {
+    const run = WirePanel.beacon;
+    return run
+      ? { ok: run.assessment.verified, text: run.assessment.verified ? `HarborQuote listed by BeaconGrid and publisher-attested (${run.at} UTC)` : `BeaconGrid check of HarborQuote incomplete (${run.at} UTC)` }
+      : null;
   }
 
   /**
@@ -607,6 +905,9 @@ export class WirePanel {
     if (exchange.status !== "ok") {
       return exchange.reason || "The call did not succeed.";
     }
+    if (exchange.screen) {
+      return `injection-guard.js removed ${exchange.screen.rejected.length} field(s) and quarantined ${exchange.screen.quarantined.length} string(s) from this reply.`;
+    }
     const value = exchange.received.value;
     if (exchange.name === "quote_voyage") {
       const { cutoffDate, departureDate, transitDays, availableDate } = value.voyage;
@@ -656,15 +957,36 @@ export class WirePanel {
   }
 
   /**
-   * What this panel measured, for the audit export.
+   * What this panel measured, for the audit export. The injection drill is local and
+   * deterministic, so it runs as the export is written.
    *
-   * :return: {handshake, leakGuard}, each null until it ran.
+   * :return: {handshake, leakGuard, beacon, injection}; the first three are null until
+   *   they ran.
    */
   static evidence() {
-    const { result, guard } = WirePanel;
+    const { result, guard, beacon } = WirePanel;
+    const drill = InjectionDrill.run(App.page);
     return {
       handshake: result?.audit.messages ? { at: result.at, peerOrigin: result.report.peerOrigin, messages: result.audit.messages, bytes: result.audit.bytes, privateBytes: result.audit.privateBytes } : null,
       leakGuard: guard?.probe.safe ? { at: guard.at, stripped: guard.probe.privateFields.length, privateBytes: guard.probe.audit.privateBytes, posted: guard.probe.posted } : null,
+      beacon: beacon
+        ? { at: beacon.at, peerOrigin: beacon.card.peerOrigin, beaconBase: beacon.card.beaconBase, verified: beacon.assessment.verified, passed: beacon.assessment.checks.filter(check => check.ok).length, checks: beacon.assessment.checks.length, messages: beacon.audit.messages, privateBytes: beacon.audit.privateBytes, sandboxed: beacon.card.sharesOrigin }
+        : null,
+      injection: {
+        screened: InjectionGuard.stats.screened,
+        stripped: InjectionGuard.stats.stripped,
+        quarantined: InjectionGuard.stats.quarantined,
+        rejected: InjectionGuard.stats.rejected,
+        drill: {
+          blocked: drill.blocked,
+          stripped: drill.report.stripped,
+          quarantined: drill.report.quarantined.length,
+          rules: [...new Set(drill.report.quarantined.flatMap(item => item.rules))],
+          rejected: drill.report.rejected.length,
+          mutated: drill.mutated.length,
+          privateBytes: drill.privateBytes,
+        },
+      },
     };
   }
 

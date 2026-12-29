@@ -1,4 +1,4 @@
-# PortDesk & HarborQuote
+# PortDesk & HarborQuote v2.1.0
 
 > **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/)
 
@@ -48,6 +48,39 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
 
+## New in v2.1.0
+
+- **Blind customs review.** The **Exporter Declarant** prepares Form PD-1 and selects
+  **Submit for Approval**. The **Compliance Approver** sees the corridor, HS lines,
+  duties, freight provenance and documents. The review withholds the exporter's tax ID,
+  margin floor, wholesale unit costs and commitment nonce. This demo switches roles in
+  one browser session. The signed public certificate is the shareable record.
+- **Approve & Countersign Seal** signs the submitted version and adds a separate ECDSA
+  P-256 signature over the decision and manifest digest. **Hold for Inspection** blocks
+  direct sealing of a draft and requires a fresh submission for approval. A hold on an
+  existing seal is signed immediately. The certificate and **Export Audit (.md)** carry
+  the signed decision and any previous holds recorded with it.
+- **Verify HarborQuote via BeaconGrid** opens a visitor consent card for both outside
+  sites. Declining opens no frame and sends zero bytes. Approving sends the public
+  `HarborQuote` directory query and requests registry state, HarborQuote's bridge catalog,
+  and its public publisher attestation and signed files. PortDesk compares the listing
+  with the approved address and verifies the attestation locally. On GitHub Pages,
+  BeaconGrid shares PortDesk's web origin, so its bridge runs in an iframe with an
+  opaque sandbox origin.
+- **Test Injection Guard** simulates a poisoned HarborQuote reply. The inbound guard
+  strips invisible Unicode, quarantines instruction-like text and validates the typed
+  reply. The drill checks the filing before and after screening and checks what the
+  outbound guard would send. Its result and available BeaconGrid measurements appear in
+  **Export Audit (.md)**.
+- **oaw-audit 2.1.0** ships with the CLI and the browser Spec Auditor. The 12 checks
+  still target the Open Agentic Web MVP 0.3 profile.
+
+The 1280 × 800 previews show the role switch and injection drill from development.
+
+| Blind Compliance Approver | Test Injection Guard |
+| --- | --- |
+| ![Blind approver preview with public cargo, verification checks and four withheld fields](docs_dev/screenshot-approver.png) | ![Injection drill preview showing the simulated partner reply and zero changed filing fields or leaked private bytes](docs_dev/screenshot-injection.png) |
+
 ## New in v2.0
 
 - **Consent before the wire, with no API key.** **Run Live 2-Origin Handshake** opens a
@@ -65,8 +98,8 @@ the visitor's own LLM key. Both sites are static files with no backend.
   The card follows the filing while it is open, and an approval covers only the values it
   shows. `tests/wire-consent.test.mjs` clicks the panel's own buttons and checks that
   declining makes zero `ActionBridgeClient` calls, requests or frames.
-- **Test Leak Guard still runs in one click.** It shows no card, because it attacks the
-  strip that runs before anything is posted.
+- **Test Leak Guard** runs locally before the handshake is approved. It can send the
+  cleaned quote request after the visitor approves the same origin and public arguments.
 - **oaw-audit 0.3.2 checks REST tools (C11).** The reference runtime sends
   `sly_data.backend_token` to every REST tool as a Bearer header, and no `allow` rule stops
   it. C11 now warns when a REST tool on another origin sits in a network that writes
@@ -164,9 +197,9 @@ the visitor's own LLM key. Both sites are static files with no backend.
 
 ## The two desks
 
-| PortDesk (`docs/` build) | HarborQuote (`http://localhost:8081/`) |
+| PortDesk local preview | HarborQuote (`http://localhost:8081/`) |
 | --- | --- |
-| ![PortDesk with the publisher-attested pill, the recorded replay banner, the Cross-Origin Wire naming harborquote-peer.pages.dev, four export-lane presets, the four-step journey and the privacy card](docs_dev/screenshot-portdesk.png) | ![HarborQuote with the publisher-attested pill, voyage schedule strip, clickable ocean lanes and live quote card](docs_dev/screenshot-harborquote.png) |
+| ![PortDesk with the publisher attestation, persona switch, Cross-Origin Wire, four export lanes and the clearance journey](docs_dev/screenshot-hero.png) | ![HarborQuote with the publisher-attested pill, voyage schedule strip, clickable ocean lanes and live quote card](docs_dev/screenshot-harborquote.png) |
 
 After sealing, by hand or with the recorded replay, HarborQuote's quote is attached, the
 filing is signed with ECDSA P-256, and the seal is stamped on Form PD-1. **Verify
@@ -254,7 +287,7 @@ addresses it is served from, and an ECDSA P-256 signature over the canonical JSO
 | `vendor/agentify-website/` | Official skill scripts: `build_network.mjs`, `serve_site.mjs`, templates |
 | `scripts/` | `serve.mjs`, `build-networks.mjs`, `build-pages.mjs`, `sign-attestations.mjs`, `verify-all.mjs` |
 | `site/attestation.js`, `peer/attestation.js` | The pill's in-browser check (identical files) |
-| `tests/` | 140 `node --test` tests |
+| `tests/` | 162 `node --test` tests, including approval, injection screening and BeaconGrid consent |
 | `docs/` | GitHub Pages build output (`npm run build:pages`) |
 | `docs_dev/` | Screenshots, architecture diagram, demo script, Devpost text |
 
@@ -353,8 +386,9 @@ this machine. `npm run build:pages` replaces it with the hosted https URL.
 ## Verify
 
 ```sh
-npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 140 tests
+npm run verify        # official builder --check, four strict audits, and all 162 tests
 npm test              # tests only, including every attestation's digests and signature
+npm audit --omit=dev  # audit production dependencies with the checked-in lockfile
 npm run sign          # re-sign site/ and peer/ after editing an attested file
 npm run build:pages   # rebuild docs/ for GitHub Pages
 ```

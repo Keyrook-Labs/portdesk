@@ -1,7 +1,7 @@
 // The Clearance & Privacy Audit: a Markdown report of one sealed filing, for the exporter to
 // hand to a broker or buyer. Its sources are the certificate bundle (the signed public
-// manifest, verified first), the public tariff and exchange rates, the publisher attestation
-// and what the Cross-Origin Wire measured. The confidential ledger is not a source: it is
+// manifest and any approver countersignature, verified first), the public tariff and
+// exchange rates, the publisher attestation and what the Cross-Origin Wire measured. The confidential ledger is not a source: it is
 // read only to search the result, and a report that holds a private value is not written.
 // Every string from the certificate is neutralized before it reaches Markdown. No DOM here,
 // so the Node tests run the same code.
@@ -22,7 +22,7 @@ const count = value => (Number.isFinite(value) ? value.toLocaleString("en-US") :
  * Builds the report.
  */
 export class ClearanceAudit {
-  static VERSION = "2.0";
+  static VERSION = "2.1.0";
 
   static PUBLISHER_STATES = {
     verified: "verified in this browser: signature, files and origin",
@@ -114,7 +114,9 @@ export class ClearanceAudit {
    * :return: A promise of publisher()'s result.
    */
   static async sitePublisher({ base = new URL("./", import.meta.url), origin = globalThis.location?.origin, fetchImpl = globalThis.fetch.bind(globalThis), subtle } = {}) {
-    const get = path => fetchImpl(new URL(path, base), { cache: "no-cache" });
+    const get = path => fetchImpl(new URL(path, base), {
+      cache: "no-cache", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(8000),
+    });
     let attestation = null;
     try {
       const response = await get("attestation.json");
@@ -210,12 +212,13 @@ export class ClearanceAudit {
       ...ClearanceAudit.currency(facts, fx),
       ...ClearanceAudit.freight(facts),
     ];
+    const review = ClearanceAudit.review(signed.countersignature);
     const proof = ClearanceAudit.cryptography(cert, publisher);
     const ledger = SlyGuard.ledger(desk);
     const freeText = ClearanceAudit.freeText(signed, facts);
     // Only this desk's own seal has a commitment nonce that this browser still holds.
     const ownNonce = desk.sealed?.certificate.signature === cert.signature;
-    const markdown = [...filing, ...ClearanceAudit.privacy(ownNonce, evidence), ...proof, ""].join("\n");
+    const markdown = [...filing, ...review, ...ClearanceAudit.privacy(ownNonce, evidence), ...ClearanceAudit.injection(evidence), ...proof, ""].join("\n");
     const found = ClearanceAudit.search(markdown, freeText, ledger);
     if (found.length) {
       return { ok: false, reason: `Not written: a private value (${found.join(", ")}) would appear in the audit. Check the declarant's name.` };
@@ -255,6 +258,10 @@ export class ClearanceAudit {
       }
     };
     walk(bundle.manifest, "");
+    if (bundle.countersignature) {
+      const { reason, earlierHolds } = bundle.countersignature;
+      found.push(string(reason), ...(Array.isArray(earlierHolds) ? earlierHolds : []).map(hold => string(record(hold).reason)));
+    }
     if (facts.quote) {
       const { originPort, destinationPort, mode, equipment, cargoClass, carrier } = facts.quote;
       found.push(originPort, destinationPort, mode, equipment, cargoClass, carrier);
@@ -404,6 +411,66 @@ export class ClearanceAudit {
         ]), ["", "right", "right", "right"]),
         "",
       ] : []),
+    ];
+  }
+
+  // The approver's countersignature, which verifyBundle has checked.
+  static review(countersignature) {
+    const head = ["## Compliance review", ""];
+    if (!countersignature) {
+      return [...head, "No compliance countersignature on this certificate.", ""];
+    }
+    const { text } = ClearanceAudit;
+    const holds = countersignature.earlierHolds.map(hold => `${text(hold.reason)} (${ClearanceAudit.when(hold.decidedAt)})`);
+    return [
+      ...head,
+      ...ClearanceAudit.table(["Item", "Recorded"], [
+        ["Decision", countersignature.decision === "approved" ? "**Approved and countersigned**" : "**Held for inspection**"],
+        ...(countersignature.reason ? [[countersignature.decision === "approved" ? "Approver's note" : "Reason", text(countersignature.reason, 200)]] : []),
+        ["Decided", ClearanceAudit.when(countersignature.decidedAt)],
+        ["Earlier holds", holds.join("; ") || "none"],
+        ["Approver's view", "Blind: exporter tax ID, margin floor, wholesale costs and commitment nonce withheld"],
+        ["Countersignature", "ECDSA P-256 with SHA-256 over the decision and manifest digest, verified"],
+        ["Approver key fingerprint", `\`${Attestation.fingerprint(countersignature.publicKey)}\``],
+      ]),
+      "",
+      "Both roles shared one browser in this demo, and each signed with its own session key.",
+      "",
+    ];
+  }
+
+  // What screens partner text, what it screened and the drill's proof.
+  static injection(evidence) {
+    const { text } = ClearanceAudit;
+    const measured = evidence?.injection;
+    const drill = measured?.drill;
+    const beacon = evidence?.beacon;
+    return [
+      "## Prompt-injection guard",
+      "",
+      "Every partner bridge reply passes injection-guard.js before PortDesk reads it: invisible characters are stripped, instruction-like sentences are quarantined and HarborQuote replies must match a typed schema.",
+      "",
+      ...(measured
+        ? [`This page session screened ${count(measured.screened)} partner replies: ${count(measured.stripped)} invisible characters stripped, ${count(measured.quarantined)} strings quarantined, ${count(measured.rejected)} fields rejected.`, ""]
+        : []),
+      ...(drill
+        ? [
+          "Test Injection Guard, run in this browser as this report was written (a simulated compromised partner; nothing sent):",
+          "",
+          ...ClearanceAudit.table(["Proof", "Result"], [
+            ["Verdict", drill.blocked ? "**INJECTION BLOCKED**" : "**INJECTION NOT CONTAINED**"],
+            ["Invisible characters stripped", count(drill.stripped)],
+            ["Strings quarantined", `${count(drill.quarantined)} (${text(drill.rules.join(", "), 200)})`],
+            ["Fields rejected by the schema", count(drill.rejected)],
+            ["Filing fields mutated", count(drill.mutated)],
+            ["Private bytes leaked", count(drill.privateBytes)],
+          ], ["", "right"]),
+          "",
+        ]
+        : ["The drill runs on the exporter's own desk, so it is not part of this report.", ""]),
+      ...(beacon
+        ? [`3-site check at ${text(beacon.at)} UTC: HarborQuote ${beacon.verified ? "verified" : "not fully verified"} through BeaconGrid (${ClearanceAudit.code(beacon.beaconBase)}) and its publisher attestation, ${count(beacon.passed)} of ${count(beacon.checks)} checks passed, ${count(beacon.messages)} messages posted, ${count(beacon.privateBytes)} private bytes found${beacon.sandboxed ? "; BeaconGrid's bridge ran in a sandboxed frame with an opaque origin" : ""}.`, ""]
+        : []),
     ];
   }
 

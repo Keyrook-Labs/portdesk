@@ -4,6 +4,7 @@
 // reviewDetails() below asks the page object for the seal's own read-only check.
 // Same URL as index.html loads, so it is the same App.page.
 import { App } from "./app.js";
+import { InjectionGuard } from "./injection-guard.js";
 
 /**
  * Boots the browser runtime in the page's assistant section.
@@ -52,6 +53,8 @@ export class AssistantMount {
       booted.engine.onActionConfirm = AssistantMount.review;
       AssistantMount.defaultConsent = booted.engine.onConsent;
       booted.engine.onConsent = AssistantMount.consent;
+      // A partner agent's answer is screened before this site's agent reads it.
+      InjectionGuard.guardEngine(booted.engine);
       const needsKey = AssistantMount.needsKey(booted.engine);
       status.textContent = needsKey
         ? "Assistant needs your AI provider key. Add it in AI model settings below."

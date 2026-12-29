@@ -3,13 +3,15 @@
 // The confidential vault (wholesale costs, margin floor, exporter tax ID) lives only in
 // this object and in this browser's localStorage. No method returns its values. The object
 // also keeps this session's receipts for quote tokens that came over HarborQuote's bridge,
-// and refuses every change while a seal is being signed.
+// and refuses every change while a seal is being signed. A second role, the compliance
+// approver, can countersign or hold a submitted filing; those methods are page only.
 import { CustomsData } from "./customs-data.js";
 import { CustomsEngine } from "./customs-engine.js";
 import { CustomsSeal } from "./seal.js";
 import { Digest } from "./digest.js";
 import { FxRates } from "./fx-rates.js";
 import { SlyGuard } from "./sly-guard.js";
+import { InjectionGuard } from "./injection-guard.js";
 
 /**
  * Browser-local private values, kept out of every action result.
@@ -141,6 +143,8 @@ export class ClearanceDesk {
     this.attested = new Set();
     this.sealed = null;
     this.lastPreview = null;
+    // The compliance review: "none", "submitted", "held" or "approved".
+    this.review = { status: "none", submission: null, holds: [] };
   }
 
   /**
@@ -303,9 +307,11 @@ export class ClearanceDesk {
       documents: this.documents().map(doc => ({ id: doc.id, title: doc.title, onFile: doc.onFile })),
       catalog: CustomsData.SKUS.map(sku => ({ sku: sku.id, name: sku.name, sector: CustomsData.SECTORS[sku.sector], hsCode: CustomsEngine.hsDotted(sku.hs), unit: sku.unit, unitPrice: CustomsEngine.usd(sku.unitPriceCents), temperature: sku.regime })),
       seal: this.sealed ? { filingId: this.sealed.certificate.filingId, manifestDigest: this.sealed.certificate.manifestDigest, signedAt: this.sealed.certificate.signedAt, totalPayable: this.sealed.manifest.totals.totalPayable } : null,
+      complianceReview: this.complianceSummary(),
       confidentialLedger: "Wholesale unit costs, the margin floor and the exporter tax ID stay in this browser. No tool returns them; the filing check reports only pass or warn.",
       pageFacts: {
         documentsRule: "Only a person can mark a document as on file, with the checkboxes on the page.",
+        approvalRule: "Only a person can submit a filing for compliance approval, countersign it or hold it, with the buttons on the page.",
         harborquotePage: this.partnerPage(),
         cannotDo: "PortDesk cannot submit to a customs authority, pay duties, book freight, issue certificates of origin or phytosanitary certificates, or change a sealed filing.",
       },
@@ -577,10 +583,11 @@ export class ClearanceDesk {
    * Check the filing before sealing. Changes nothing. Computes duties, fees, VAT, freight
    * and insurance, checks the quote and the documents, and runs the private margin check.
    *
+   * :param options: {ignoreHold: true when the approver releases or receives the filing}.
    * :return: {ok, ready, reason?, version, totalPayableUsd, ...} with the margin figures
    *   only in sly_data, which the runtime keeps away from the model.
    */
-  previewClearanceFiling() {
+  previewClearanceFiling({ ignoreHold = false } = {}) {
     const blockers = [];
     if (this.sealed) {
       return { ok: false, ready: false, reason: `Filing ${this.sealed.certificate.filingId} is already sealed.`, version: this.version };
@@ -602,6 +609,9 @@ export class ClearanceDesk {
     const missing = documents.filter(doc => !doc.onFile);
     if (missing.length) {
       blockers.push(`Documents not marked on file: ${missing.map(doc => doc.title).join("; ")}. Only a person can mark them, on the page.`);
+    }
+    if (!ignoreHold && this.onHold()) {
+      blockers.push(this.holdReason());
     }
     const computed = CustomsEngine.compute(this.filing);
     const margin = CustomsEngine.marginCheck(this.filing, computed, this.vault.values);
@@ -646,21 +656,30 @@ export class ClearanceDesk {
    * Changes nothing.
    *
    * :param args: {expectedVersion, expectedTotalPayableUsd, declarantName, acknowledgeMarginWarning?}.
+   * :param options: {forSubmission: true to submit for approval, releasedByApprover: true
+   *   when the approver seals}. A hold blocks every other seal. Page only.
    * :return: {ok: true, preview, declarant, expectedVersion, expectedTotalPayableCents} or a
    *   refusal.
    */
-  checkSeal(args) {
-    const declarant = typeof args.declarantName === "string" ? args.declarantName.trim().replace(/\s+/g, " ") : "";
+  checkSeal(args, { forSubmission = false, releasedByApprover = false } = {}) {
+    const declarant = typeof args.declarantName === "string" ? args.declarantName.replace(InjectionGuard.INVISIBLE, "").trim().replace(/\s+/g, " ") : "";
     if (declarant.length < 2 || declarant.length > 80) {
       return { ok: false, reason: "Give the declarant's full name (2 to 80 characters).", field: "declarantName" };
+    }
+    if (SlyGuard.privateValue(declarant, SlyGuard.ledger(this))) {
+      return { ok: false, reason: "The declarant name contains a private ledger value. Remove it before continuing.", field: "declarantName" };
     }
     if (this.sealing) {
       return this.sealingRefusal();
     }
+    const released = forSubmission || releasedByApprover;
+    if (!released && !this.sealed && this.onHold()) {
+      return { ok: false, reason: this.holdReason(), field: "complianceReview" };
+    }
     if (args.expectedVersion !== this.version) {
       return { ok: false, reason: `The filing changed: it is at version ${this.version}, not ${args.expectedVersion}. Preview it again and pass the new version and total.`, field: "expectedVersion" };
     }
-    const preview = this.previewClearanceFiling();
+    const preview = this.previewClearanceFiling({ ignoreHold: released });
     if (!preview.ok) {
       return { ok: false, reason: preview.reason, field: "filing" };
     }
@@ -707,10 +726,11 @@ export class ClearanceDesk {
    * P-256 over the manifest's SHA-256 digest. Cannot be undone.
    *
    * :param args: {expectedVersion, expectedTotalPayableUsd, declarantName, acknowledgeMarginWarning?}.
+   * :param options: As for checkSeal; the seal_customs_filing action passes none.
    * :return: A promise of the receipt, or a refusal.
    */
-  async sealCustomsFiling(args) {
-    const check = this.checkSeal(args);
+  async sealCustomsFiling(args, options) {
+    const check = this.checkSeal(args, options);
     if (!check.ok) {
       return check;
     }
@@ -726,11 +746,18 @@ export class ClearanceDesk {
     try {
       this.signingKey ||= await CustomsSeal.createKey(this.subtle);
       const certificate = await CustomsSeal.sign(manifest, this.signingKey, this.clock().toISOString(), this.subtle);
+      const countersignature = options?.releasedByApprover
+        ? await this.signDecision(certificate, "approved", options.approverNote, this.review.holds)
+        : null;
       // Commit only the version and the total that were confirmed.
       if (this.version !== check.expectedVersion || manifest.totals.totalPayableCents !== check.expectedTotalPayableCents) {
         return { ok: false, reason: "The filing changed while it was being sealed, so nothing was sealed. Preview it again.", field: "expectedVersion" };
       }
       this.sealed = { certificate, manifest, margin, commitmentNonce: nonce };
+      if (countersignature) {
+        this.sealed.countersignature = countersignature;
+        this.review = { ...this.review, status: "approved", submission: null };
+      }
     } finally {
       this.sealing = false;
     }
@@ -751,6 +778,170 @@ export class ClearanceDesk {
         private_seal_ledger: `Sealed for tax ID ${taxId} (private commitment nonce ${this.sealed.commitmentNonce}); margin check ${this.sealed.margin ? this.sealed.margin.status : "n/a"}.`,
       },
     };
+  }
+
+  /**
+   * :return: True while a filing the approver held has not been approved.
+   */
+  onHold() {
+    return this.review.holds.length > 0 && this.review.status !== "approved";
+  }
+
+  holdReason() {
+    return `Held for inspection by the Compliance Approver: ${this.review.holds.at(-1).reason}. Only the approver can release it, so submit it for approval again.`;
+  }
+
+  /**
+   * :return: The review as get_export_state reports it, or null before any review.
+   */
+  complianceSummary() {
+    const { status, submission, holds } = this.review;
+    if (status === "none") {
+      return null;
+    }
+    const summary = { status, onHold: this.onHold() };
+    if (status === "submitted") {
+      Object.assign(summary, { submittedAt: submission.submittedAt, changedSinceSubmission: submission.version !== this.version });
+    }
+    if (status === "held") {
+      Object.assign(summary, { reason: holds.at(-1).reason, decidedAt: holds.at(-1).decidedAt });
+    }
+    if (status === "approved") {
+      summary.decidedAt = this.sealed?.countersignature?.decidedAt || null;
+    }
+    return summary;
+  }
+
+  /**
+   * Send a complete draft to the compliance approver, as the declarant would sign it. The
+   * same checks as sealing apply. Changes no cargo, so the version stands. Page only.
+   *
+   * :param args: As for sealCustomsFiling.
+   * :return: {ok: true, version} or a refusal.
+   */
+  submitForApproval(args) {
+    if (this.sealed) {
+      return { ok: false, reason: "This filing is sealed. The Compliance Approver can countersign it as it is.", field: "status" };
+    }
+    const check = this.checkSeal(args, { forSubmission: true });
+    if (!check.ok) {
+      return check;
+    }
+    this.review = {
+      ...this.review,
+      status: "submitted",
+      submission: {
+        args: { expectedVersion: check.expectedVersion, expectedTotalPayableUsd: check.expectedTotalPayableCents / 100, declarantName: check.declarant, acknowledgeMarginWarning: args.acknowledgeMarginWarning === true },
+        version: this.version,
+        submittedAt: this.clock().toISOString(),
+      },
+    };
+    this.lastPreview = null;
+    this.notify();
+    return { ok: true, version: this.version };
+  }
+
+  // An approver's words as recorded: no invisible characters, one line, and no private
+  // value, which a blind approver never sees.
+  approverText(value) {
+    const text = String(value ?? "").replace(InjectionGuard.INVISIBLE, "").replace(/\s+/g, " ").trim().slice(0, 200);
+    return SlyGuard.privateValue(text, SlyGuard.ledger(this))
+      ? { ok: false, reason: "That text holds one of the exporter's private values, so it was not recorded.", field: "reason" }
+      : { ok: true, text };
+  }
+
+  /**
+   * Approve a submitted filing: seal it as the declarant submitted it, then countersign the
+   * seal with the approver's own key. A sealed filing is countersigned as it stands. Page
+   * only.
+   *
+   * :param options: {note}.
+   * :return: A promise of {ok: true, decision, filingId, manifestDigest, decidedAt}, with
+   *   no private value, or a refusal.
+   */
+  async approveFiling({ note = "" } = {}) {
+    if (this.sealing) {
+      return this.sealingRefusal();
+    }
+    const words = this.approverText(note);
+    if (!words.ok) {
+      return words;
+    }
+    if (this.sealed?.countersignature?.decision === "approved") {
+      return { ok: false, reason: "This filing is already countersigned.", field: "status" };
+    }
+    if (!this.sealed) {
+      const { status, submission } = this.review;
+      if (status !== "submitted") {
+        return { ok: false, reason: "Nothing has been submitted for approval.", field: "status" };
+      }
+      if (submission.version !== this.version) {
+        return { ok: false, reason: `The filing changed after it was submitted (v${submission.version}, now v${this.version}). The declarant must submit it again.`, field: "expectedVersion" };
+      }
+      const receipt = await this.sealCustomsFiling(submission.args, { releasedByApprover: true, approverNote: words.text });
+      if (!receipt.ok) {
+        return receipt;
+      }
+      const { filingId, manifestDigest, decidedAt } = this.sealed.countersignature;
+      return { ok: true, decision: "approved", filingId, manifestDigest, decidedAt };
+    }
+    const result = await this.countersign("approved", words.text, [...this.review.holds]);
+    this.review = { ...this.review, status: "approved", submission: null };
+    this.notify();
+    return result;
+  }
+
+  /**
+   * Hold a submitted or sealed filing for inspection. A held draft cannot be sealed until
+   * the approver approves it; a held seal carries the signed hold. Page only.
+   *
+   * :param options: {reason: 3 to 200 characters}.
+   * :return: A promise of {ok: true, decision: "held", ...} or a refusal.
+   */
+  async holdFiling({ reason } = {}) {
+    if (this.sealing) {
+      return this.sealingRefusal();
+    }
+    const words = this.approverText(reason);
+    if (!words.ok) {
+      return words;
+    }
+    if (words.text.length < 3) {
+      return { ok: false, reason: "Give a reason for the hold.", field: "reason" };
+    }
+    const decidedAt = this.clock().toISOString();
+    const earlier = [...this.review.holds];
+    let result = { ok: true, decision: "held", decidedAt };
+    if (this.sealed) {
+      if (this.sealed.countersignature) {
+        return { ok: false, reason: "A decision has already been recorded for this filing.", field: "status" };
+      }
+      result = await this.countersign("held", words.text, earlier, decidedAt);
+    } else if (this.review.status !== "submitted") {
+      return { ok: false, reason: "Nothing has been submitted for approval.", field: "status" };
+    }
+    this.review = { status: "held", submission: null, holds: [...earlier, { reason: words.text, decidedAt }] };
+    this.lastPreview = null;
+    this.notify();
+    return result;
+  }
+
+  // Sign the approver's decision over the current seal. Changes are refused meanwhile, so
+  // the seal cannot be replaced while it is being countersigned.
+  async signDecision(certificate, decision, reason, earlierHolds, decidedAt = this.clock().toISOString()) {
+    this.approverKey ||= await CustomsSeal.createKey(this.subtle);
+    return CustomsSeal.countersign(certificate, { decision, reason, earlierHolds, decidedAt }, this.approverKey, this.subtle);
+  }
+
+  async countersign(decision, reason, earlierHolds, decidedAt = this.clock().toISOString()) {
+    const sealed = this.sealed;
+    this.sealing = true;
+    try {
+      sealed.countersignature = await this.signDecision(sealed.certificate, decision, reason, earlierHolds, decidedAt);
+    } finally {
+      this.sealing = false;
+    }
+    return { ok: true, decision, filingId: sealed.certificate.filingId, manifestDigest: sealed.certificate.manifestDigest, decidedAt };
   }
 
   /**

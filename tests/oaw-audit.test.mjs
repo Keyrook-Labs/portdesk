@@ -168,7 +168,7 @@ async function restNetwork({ url, writes = [], front = {}, commondefs = {}, base
   const read = async rel => (Object.hasOwn(files, rel) ? files[rel] : null);
   const where = base ? { kind: "url", base, headers: new Map() } : { kind: "dir" };
   const report = await Auditor.audit({ ...where, label: "rest fixture", read, bytes: async () => null, list: async () => null });
-  assert.equal(report.version, "0.3.2");
+  assert.equal(report.version, "2.1.0");
   return report.checks.find(check => check.id === "C11");
 }
 
