@@ -3,16 +3,26 @@
 // (live sites on other HTTPS origins). The auditor in vendor/oaw-audit is a copy of
 // tools/oaw-audit (npm run build:networks syncs it; a test checks they match).
 // In a browser it reads the code without running it (static analysis).
+// Opening PortDesk with ?audit=<address> runs that audit, and each result has a link that
+// does so again and a README badge.
 import { Auditor, UrlSource, toMarkdown } from "./vendor/oaw-audit/auditor.mjs";
-import { h } from "./desk-view.js";
+import { PORTDESK_URL, auditPermalink, auditTarget, badgeFile, badgeMarkdown, badgeSvg } from "./vendor/oaw-audit/badge.mjs";
+import { DeskView, h } from "./desk-view.js";
 
 /**
  * The drawer.
  */
 export class AuditorPanel {
   static report = null;
+  // Counts the audits started, so a slow earlier one cannot replace a later result.
+  static runs = 0;
 
-  static open() {
+  /**
+   * Open the drawer and run an audit.
+   *
+   * :param request: What requested() read from a ?audit= link, or null for this site.
+   */
+  static open(request = null) {
     const dialog = document.getElementById("auditor-drawer");
     const here = new URL("./", import.meta.url).href;
     const input = h("input", { id: "audit-url", type: "url", value: here, spellcheck: "false", "aria-label": "Site URL to audit" });
@@ -23,12 +33,18 @@ export class AuditorPanel {
         chip.setAttribute("aria-pressed", String(chip.dataset.url === url));
       }
       results.replaceChildren(h("p", { class: "fine" }, `Auditing ${url} …`));
+      const ticket = ++AuditorPanel.runs;
       try {
         const source = await UrlSource.resolve(url);
-        AuditorPanel.report = await Auditor.audit(source);
-        results.replaceChildren(AuditorPanel.render(AuditorPanel.report));
+        const report = await Auditor.audit(source);
+        if (ticket === AuditorPanel.runs) {
+          AuditorPanel.report = report;
+          results.replaceChildren(AuditorPanel.render(report));
+        }
       } catch (error) {
-        results.replaceChildren(h("p", { class: "form-error" }, `Could not audit ${url}: ${error.message}`));
+        if (ticket === AuditorPanel.runs) {
+          results.replaceChildren(h("p", { class: "form-error" }, `Could not audit ${url}: ${error.message}`));
+        }
       }
     };
     const form = h("form", { class: "auditor-form", onsubmit: event => { event.preventDefault(); run(input.value.trim()); } },
@@ -42,13 +58,92 @@ export class AuditorPanel {
       h("header", { class: "drawer-head" },
         h("div", {}, h("p", { class: "form-no" }, "oaw-audit 0.3 · community tool"), h("h2", { id: "auditor-heading" }, "Spec Auditor")),
         h("button", { type: "button", class: "button-outline small", onclick: () => dialog.close() }, "Close")),
-      h("p", { class: "fine" }, "Twelve checks against the Open Agentic Web MVP profile 0.3 as the agentify-website skill builds it: manifest, network file, discovery parity, an unmodified runtime, the action bridge, callerOrigins on shared actions, guards on irreversible actions, leftovers and secrets, partner links and consent labels, grounding, the sly_data boundary and hosting headers. Any CORS-enabled site works."),
+      h("p", { class: "fine" }, "Twelve checks against the Open Agentic Web MVP profile 0.3 as the agentify-website skill builds it: manifest, network file, discovery parity, an unmodified runtime, the action bridge, callerOrigins on shared actions, guards on irreversible actions, leftovers and secrets, partner links and consent labels, grounding, the sly_data boundary and hosting headers. Any CORS-enabled site works, and each result has a shareable link and a README badge."),
       form,
       chips,
       results,
     ));
     dialog.showModal();
-    run(here);
+    if (request && !request.ok) {
+      results.replaceChildren(h("p", { class: "form-error", role: "alert" }, `This audit link was not run. ${request.reason}`));
+    } else {
+      run(request ? request.url : here);
+    }
+  }
+
+  /**
+   * The audit a page address asks for.
+   *
+   * :param search: location.search.
+   * :return: null without ?audit=, otherwise what auditTarget says about it.
+   */
+  static requested(search) {
+    const params = new URLSearchParams(search);
+    return params.has("audit") ? auditTarget(params.get("audit")) : null;
+  }
+
+  /**
+   * What a result shares. An https address links to the hosted PortDesk. An address on this
+   * machine means nothing elsewhere, so its link opens this desk.
+   *
+   * :param report: The audit report.
+   * :param here: This site's folder URL.
+   * :return: {link or null, local, markdown, svg, file}.
+   */
+  static share(report, here) {
+    const target = auditTarget(report.target);
+    const local = target.ok && target.url.startsWith("http:");
+    const page = local ? here : PORTDESK_URL;
+    return {
+      link: auditPermalink(report.target, page),
+      local,
+      markdown: badgeMarkdown(report, { target: report.target, page }),
+      svg: badgeSvg(report),
+      file: badgeFile(report),
+    };
+  }
+
+  /**
+   * Copy text, or select it for the keyboard when the browser refuses the clipboard.
+   */
+  static async copy(field, what, note) {
+    try {
+      await navigator.clipboard.writeText(field.value);
+      note.className = "audit-share-note ok";
+      note.textContent = `Copied the ${what}.`;
+    } catch (error) {
+      field.focus();
+      field.select();
+      note.className = "audit-share-note bad";
+      note.textContent = `The clipboard is blocked. The ${what} is selected: press ⌘C or Ctrl+C.`;
+    }
+  }
+
+  /**
+   * The badge preview, the audit link and README snippet, and their buttons.
+   *
+   * :param report: The audit report.
+   * :return: An element.
+   */
+  static shareCard(report) {
+    const share = AuditorPanel.share(report, new URL("./", import.meta.url).href);
+    const link = h("textarea", { id: "audit-link", readonly: true, rows: "2", spellcheck: "false" }, share.link || "");
+    const markdown = h("textarea", { id: "audit-badge-md", readonly: true, rows: "3", spellcheck: "false" }, share.markdown);
+    const note = h("p", { class: "audit-share-note", role: "status" }, !share.link
+      ? "No audit link: only https:// addresses, or http:// on this machine, can be linked."
+      : share.local ? "This address is on your machine, so the link works only here." : "The link runs this audit again, live.");
+    const button = (id, label, onclick, disabled = false) => h("button", { type: "button", class: "button-outline small", id, disabled, onclick }, label);
+    return h("section", { class: "audit-share", "aria-label": "Share this audit" },
+      h("div", { class: "audit-share-head" },
+        h("img", { class: "audit-badge", src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(share.svg)}`, alt: `oaw-audit ${report.summary.score}/100 ${report.summary.status}` }),
+        h("span", { class: "form-no" }, "Compliance badge")),
+      h("label", { for: "audit-link" }, "Audit link"), link,
+      h("label", { for: "audit-badge-md" }, "README badge"), markdown,
+      h("div", { class: "audit-share-actions" },
+        button("copy-audit-link", "Copy Audit Link", () => AuditorPanel.copy(link, "audit link", note), !share.link),
+        button("copy-badge-md", "Copy Badge (.md)", () => AuditorPanel.copy(markdown, "badge Markdown", note)),
+        button("download-badge-svg", "Download Badge (.svg)", () => DeskView.download(share.file, share.svg, "image/svg+xml"))),
+      note);
   }
 
   /**
@@ -93,6 +188,7 @@ export class AuditorPanel {
         h("span", { class: `status ${report.summary.status}` }, report.summary.status),
         h("span", { class: "fine" }, `${report.network || "?"} · ${report.summary.pass} pass · ${report.summary.warn} warn · ${report.summary.fail} fail`),
         h("button", { type: "button", class: "button-outline small", onclick: download }, "Download Markdown")),
+      AuditorPanel.shareCard(report),
       h("table", { class: "ledger audit-table" },
         h("thead", {}, h("tr", {}, h("th", {}, "Check"), h("th", {}, "What it checks"), h("th", {}, "Status"))),
         h("tbody", {}, ...rows)));
@@ -101,4 +197,8 @@ export class AuditorPanel {
 
 if (typeof window !== "undefined" && typeof document !== "undefined" && document.body) {
   document.getElementById("open-auditor").addEventListener("click", () => AuditorPanel.open());
+  const request = AuditorPanel.requested(location.search);
+  if (request) {
+    AuditorPanel.open(request);
+  }
 }

@@ -41,10 +41,34 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
   profile 0.3 on a local folder or a live URL. PortDesk also runs it in the browser from
   its **Spec Auditor** drawer, with one-click chips for PortDesk, HarborQuote
   (`harborquote-peer.pages.dev`), BeaconGrid (`keyrook-labs.github.io`) and Fieldcraft
-  (`fieldcraft-optical.pages.dev`).
+  (`fieldcraft-optical.pages.dev`). Each result can be shared as a
+  [link that re-runs it](#new-in-v18) and as a README badge.
 
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
+
+## New in v1.8
+
+- **Audit any site from a link.** `https://keyrook-labs.github.io/portdesk/?audit=<address>`
+  opens the Spec Auditor and runs the 12 checks on that address. It accepts `https://`, and
+  `http://` only on `localhost`, `127.0.0.1` or `[::1]`. Anything else (`javascript:`,
+  `data:`, `file:`, public `http://`) is refused and nothing is audited.
+- **Compliance badge.** Every Spec Auditor result shows an SVG badge, `oaw-audit` beside
+  `100/100 PASS` in customs emerald (amber for WARN, crimson for FAIL), with **Copy Audit
+  Link**, **Copy Badge (.md)** and **Download Badge (.svg)**.
+- **Badges from the CLI.** `--badge` prints the README snippet and `--badge-svg` prints the
+  SVG. `--audit-url` gives a folder audit its public address, so the badge can link to it.
+- **No badge service.** `site/badges/` holds one SVG for each of the 36 results the 12
+  checks can give, served by GitHub Pages. A badge records a result and can be pasted
+  anywhere, so trust the link: it audits the site again, live.
+- **Live hosted peer in the wire capture.** The screenshot below was taken from the `docs/`
+  build against `https://harborquote-peer.pages.dev`.
+
+```md
+[![oaw-audit 100/100 PASS](https://keyrook-labs.github.io/portdesk/badges/oaw-audit-100-pass.svg)](https://keyrook-labs.github.io/portdesk/?audit=https://harborquote-peer.pages.dev/)
+```
+
+[![oaw-audit 100/100 PASS](https://keyrook-labs.github.io/portdesk/badges/oaw-audit-100-pass.svg)](https://keyrook-labs.github.io/portdesk/?audit=https://harborquote-peer.pages.dev/)
 
 ## New in v1.7
 
@@ -71,7 +95,7 @@ the visitor's own LLM key. Both sites are static files with no backend.
 - **Simulate Tamper on the stamp.** The +$1 test now has a button under the crimson seal
   as well as in the Seal card.
 
-![PortDesk's Cross-Origin Wire after Test Leak Guard: two origins, the stamp Blocked before wire, 4 private fields stripped, 0 private bytes crossed postMessage, the attempted arguments with exporterTaxId, marginFloorUsd, commitmentNonce and unitCostCents struck through, and the allowlisted payload that was posted](docs_dev/screenshot-wire.png)
+![PortDesk's Cross-Origin Wire after Test Leak Guard, calling the live peer: the origins http://127.0.0.1:18504 and https://harborquote-peer.pages.dev, the stamp Blocked before wire, 4 private fields stripped, 0 private bytes crossed postMessage, the attempted arguments with exporterTaxId, marginFloorUsd, commitmentNonce and unitCostCents struck through, and the allowlisted payload that was posted](docs_dev/screenshot-wire.png)
 
 ## New in v1.6
 
@@ -174,11 +198,12 @@ addresses it is served from, and an ECDSA P-256 signature over the canonical JSO
 | `site/` | PortDesk: page, actions, customs engine, seal and tamper test, Cross-Origin Wire (`wire.js`, `wire-panel.js`), leak guard (`sly-guard.js`), audit export (`clearance-audit.js`), network (`portdesk.hocon`), bridge |
 | `peer/` | HarborQuote: page, freight engine, quote actions, network (`harborquote.hocon`), bridge |
 | `site/runtime/`, `peer/runtime/` | Official browser runtime from the agentify-website skill, unmodified (C04 checks it) |
-| `tools/oaw-audit/` | The auditor and its CLI |
+| `tools/oaw-audit/` | The auditor (`auditor.mjs`), the badge and permalink module (`badge.mjs`) and the CLI |
+| `site/badges/` | The 36 badge images README snippets point to (written by `npm run build:networks`) |
 | `vendor/agentify-website/` | Official skill scripts: `build_network.mjs`, `serve_site.mjs`, templates |
 | `scripts/` | `serve.mjs`, `build-networks.mjs`, `build-pages.mjs`, `sign-attestations.mjs`, `verify-all.mjs` |
 | `site/attestation.js`, `peer/attestation.js` | The pill's in-browser check (identical files) |
-| `tests/` | 111 `node --test` tests |
+| `tests/` | 121 `node --test` tests |
 | `docs/` | GitHub Pages build output (`npm run build:pages`) |
 | `docs_dev/` | Screenshots, architecture diagram, demo script, Devpost text |
 
@@ -222,7 +247,7 @@ receives `sly_data`.
 ## oaw-audit
 
 ```sh
-node tools/oaw-audit/cli.mjs <site folder | site URL | network URL> [--json | --markdown] [--out FILE] [--strict] [--no-exec]
+node tools/oaw-audit/cli.mjs <site folder | site URL | network URL> [--json | --markdown | --badge | --badge-svg] [--audit-url URL] [--out FILE] [--strict] [--no-exec]
 ```
 
 Examples:
@@ -232,13 +257,16 @@ node tools/oaw-audit/cli.mjs site                                  # a local fol
 node tools/oaw-audit/cli.mjs peer --strict                         # exit 1 on any WARN
 node tools/oaw-audit/cli.mjs http://localhost:8081/ --markdown --out audit.md
 node tools/oaw-audit/cli.mjs https://example.org/ --json           # any CORS-enabled site
+node tools/oaw-audit/cli.mjs https://example.org/ --badge          # README badge, linked to a re-audit
+node tools/oaw-audit/cli.mjs site --badge --audit-url https://example.org/   # the same for a folder
+node tools/oaw-audit/cli.mjs site --badge-svg --out badge.svg      # the SVG badge itself
 npm run audit                                                      # site/ and peer/
 ```
 
 For a folder, the CLI imports `bridge/bridge-actions.js` in Node to read the registered
 action definitions, so it runs that site's code. Audit only folders you trust, or pass
 `--no-exec` for static analysis. URLs are always analysed statically. The CLI exits 1 on
-FAIL, and also on WARN with `--strict`.
+FAIL, and also on WARN with `--strict`; a badge is still written then, in crimson or amber.
 
 ### MVP profile 0.3 conformance
 
@@ -266,7 +294,7 @@ this machine. `npm run build:pages` replaces it with the hosted https URL.
 ## Verify
 
 ```sh
-npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 111 tests
+npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 121 tests
 npm test              # tests only, including every attestation's digests and signature
 npm run sign          # re-sign site/ and peer/ after editing an attested file
 npm run build:pages   # rebuild docs/ for GitHub Pages

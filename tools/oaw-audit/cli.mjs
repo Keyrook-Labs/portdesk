@@ -2,8 +2,13 @@
 // oaw-audit command line.
 //
 // Usage:
-//   node tools/oaw-audit/cli.mjs <site folder | site URL | network URL> [--json | --markdown]
-//        [--out FILE] [--strict] [--no-exec]
+//   node tools/oaw-audit/cli.mjs <site folder | site URL | network URL>
+//        [--json | --markdown | --badge | --badge-svg] [--audit-url URL] [--out FILE]
+//        [--strict] [--no-exec]
+//
+// --badge prints a README snippet: the badge image, linked to a live re-audit of the site in
+// PortDesk. --badge-svg prints the badge itself. A folder has no address, so give its public
+// one with --audit-url to get the link.
 //
 // A folder is read from disk. For a folder, bridge/bridge-actions.js is imported in Node to
 // read its registered definitions, the way the bridge frame would (it runs the site's code:
@@ -13,6 +18,9 @@ import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Auditor, UrlSource, toMarkdown } from "./auditor.mjs";
+import { auditTarget, badgeMarkdown, badgeSvg } from "./badge.mjs";
+
+const USAGE = "Usage: node tools/oaw-audit/cli.mjs <site folder | URL> [--json | --markdown | --badge | --badge-svg] [--audit-url URL] [--out FILE] [--strict] [--no-exec]";
 
 /**
  * Reads a site folder from disk.
@@ -92,11 +100,18 @@ export class DirSource {
  * :return: The options.
  */
 function parse(argv) {
-  const options = { target: null, format: "text", out: null, strict: false, exec: true };
+  const options = { target: null, format: "text", out: null, auditUrl: null, strict: false, exec: true };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--json") options.format = "json";
     else if (arg === "--markdown" || arg === "--md") options.format = "markdown";
+    else if (arg === "--badge") options.format = "badge";
+    else if (arg === "--badge-svg") options.format = "badge-svg";
+    else if (arg === "--audit-url") {
+      const checked = auditTarget(argv[++i]);
+      if (!checked.ok) throw new Error(`--audit-url: ${checked.reason}`);
+      options.auditUrl = checked.url;
+    }
     else if (arg === "--strict") options.strict = true;
     else if (arg === "--no-exec") options.exec = false;
     else if (arg === "--out") options.out = argv[++i];
@@ -129,6 +144,26 @@ function toText(report) {
 }
 
 /**
+ * The README snippet for a report, with a note on stderr when its link is missing or only
+ * works here.
+ *
+ * :param report: The report.
+ * :param address: The audited site's address, or null for a folder with no --audit-url.
+ * :return: Markdown text.
+ */
+function toBadge(report, address) {
+  const checked = address ? auditTarget(address) : null;
+  if (!checked) {
+    console.error("Note: this badge has no link. Add --audit-url https://your.site/ to link it to a live re-audit.");
+  } else if (!checked.ok) {
+    console.error(`Note: this badge has no link. ${checked.reason}`);
+  } else if (checked.url.startsWith("http:")) {
+    console.error("Note: this badge links to an address on this machine. Add --audit-url with the public https address before publishing it.");
+  }
+  return `${badgeMarkdown(report, { target: address })}\n`;
+}
+
+/**
  * Run the CLI.
  *
  * :param argv: The arguments after the script name.
@@ -143,7 +178,7 @@ export async function main(argv) {
     return 2;
   }
   if (options.help || !options.target) {
-    console.log("Usage: node tools/oaw-audit/cli.mjs <site folder | URL> [--json | --markdown] [--out FILE] [--strict] [--no-exec]");
+    console.log(USAGE);
     return options.help ? 0 : 2;
   }
   let source;
@@ -157,7 +192,14 @@ export async function main(argv) {
     }
   }
   const report = await Auditor.audit(source, auditOptions);
-  const text = options.format === "json" ? `${JSON.stringify(report, null, 2)}\n` : options.format === "markdown" ? toMarkdown(report) : `${toText(report)}\n`;
+  const writers = {
+    text: () => `${toText(report)}\n`,
+    json: () => `${JSON.stringify(report, null, 2)}\n`,
+    markdown: () => toMarkdown(report),
+    badge: () => toBadge(report, options.auditUrl || (source.kind === "url" ? report.target : null)),
+    "badge-svg": () => badgeSvg(report),
+  };
+  const text = writers[options.format]();
   if (options.out) {
     await writeFile(options.out, text);
     console.log(`Wrote ${options.out}: ${report.summary.status} (${report.summary.score}/100)`);

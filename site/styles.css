@@ -618,6 +618,19 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
 .status.WARN { color: var(--ochre); background: var(--wash-ochre); }
 .status.FAIL { color: var(--crimson); background: var(--wash-crimson); }
 .finding { display: block; font-size: 11.5px; color: var(--ink-2); }
+.audit-share { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 10px; margin: 0 0 12px; padding: 10px 12px; background: var(--card); border: 1px solid var(--rule-strong); border-top: 2px solid var(--ink); border-radius: 2px; box-shadow: var(--lift); }
+.audit-share-head, .audit-share-actions, .audit-share-note { grid-column: 1 / -1; }
+.audit-share-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.audit-share-head .form-no { margin: 0; }
+.audit-badge { display: block; height: 26px; width: auto; }
+.audit-share label { font: italic 12px var(--serif); color: var(--ink-3); }
+.audit-share textarea { width: 100%; min-width: 0; font: 11px/1.4 var(--mono); color: var(--ink-2); background: var(--well); border: 1px solid var(--rule); border-radius: 2px; box-shadow: var(--recess); padding: 4px 7px; }
+.audit-share textarea { display: block; resize: none; word-break: break-all; }
+.audit-share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.audit-share-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+.audit-share-note { margin: 0; font-size: 11.5px; color: var(--ink-3); }
+.audit-share-note.ok { color: var(--emerald); }
+.audit-share-note.bad { color: var(--crimson); }
 
 /* Cross-Origin Wire: the wire-room log between the two origins --------------------- */
 .wire { width: min(1200px, calc(100% - 40px)); margin: 14px auto 0; padding: 0; border-top: 3px solid var(--ink); }

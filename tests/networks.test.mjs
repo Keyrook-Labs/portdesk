@@ -153,7 +153,7 @@ test("runtime copies are the unmodified official runtime, and the page's auditor
       assert.equal(createHash("sha256").update(bytes).digest("hex"), hash, `${folder}/runtime/${rel}`);
     }
   }
-  for (const file of ["auditor.mjs", "runtime-fingerprint.mjs"]) {
+  for (const file of ["auditor.mjs", "badge.mjs", "runtime-fingerprint.mjs"]) {
     assert.equal(await readFile(path.join(ROOT, "site", "vendor", "oaw-audit", file), "utf8"), await readFile(path.join(ROOT, "tools", "oaw-audit", file), "utf8"), `run npm run build:networks to sync ${file}`);
   }
 });

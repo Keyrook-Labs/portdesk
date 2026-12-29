@@ -71,6 +71,12 @@ leaking the exporter's data, and only if someone can check that it really works 
 - **oaw-audit.** A 12-check auditor for the Open Agentic Website MVP profile 0.3, as a CLI
   and as a Spec Auditor drawer in PortDesk, with one-click chips that audit live sites on
   `pages.dev` and `github.io`. Both sites pass 12/12.
+- **Shareable audits and compliance badges.** `?audit=<address>` opens PortDesk's Spec
+  Auditor and runs the 12 checks on that site from a single link (`https://`, or `http://`
+  on this machine; `javascript:`, `data:` and other addresses are refused). Each result has
+  an SVG badge (emerald PASS, amber WARN, crimson FAIL) with one-click **Copy Audit Link**,
+  **Copy Badge (.md)** and **Download Badge (.svg)**. `oaw-audit --badge` prints the same
+  README snippet, and its link audits the site again, live.
 - **Recorded replay.** Judges without an API key can play back a recorded session against
   the real page actions and the real HarborQuote bridge.
 
@@ -94,7 +100,7 @@ Each site's `attestation.json` (`agentify-dom/attestation/v1`) lists the SHA-256
 manifest, network, discovery files, site actions, the bridge and every module the bridge
 runs, signed with a publisher key that never leaves the build machine. `npm run verify`
 runs the official builder check (0 errors, 0 warnings), oaw-audit `--strict` on both sites
-and their Pages builds, and 111 tests, including every attestation's digests and signature.
+and their Pages builds, and 121 tests, including every attestation's digests and signature.
 
 The Cross-Origin Wire uses the runtime's own `ActionBridgeClient` and records what passes
 through its `MessagePort`, so the panel shows the messages the bridge actually got. The
@@ -121,7 +127,8 @@ Its tests run the same guard against HarborQuote's real bridge actions.
 - Publisher attestation on both sites, checked in the browser and by BeaconGrid from
   another origin.
 - An irreversible seal guarded by version, amount and a human confirmation.
-- A conformance tool other teams can run on their own sites today.
+- A conformance tool other teams can run on their own sites today, from the command line or
+  from one link, and show with a badge in their README.
 
 ## What we learned
 
@@ -159,5 +166,7 @@ CLI usage (Node.js 22+, zero dependencies):
 ```sh
 node tools/oaw-audit/cli.mjs ./my-site --strict
 node tools/oaw-audit/cli.mjs https://example.org/ --markdown --out audit.md
+node tools/oaw-audit/cli.mjs https://example.org/ --badge      # README badge linked to a live re-audit
+node tools/oaw-audit/cli.mjs ./my-site --badge-svg --out badge.svg
 ```
-Pass `--no-exec` for static analysis of an untrusted folder. The exact same auditor is also embedded in PortDesk's **Spec Auditor** drawer so anyone can audit any public Open Agentic Website directly in the browser.
+Pass `--no-exec` for static analysis of an untrusted folder. The exact same auditor is also embedded in PortDesk's **Spec Auditor** drawer so anyone can audit any public Open Agentic Website directly in the browser, share the result as a `?audit=` link (`https://keyrook-labs.github.io/portdesk/?audit=https://example.org/`) and copy or download its compliance badge.

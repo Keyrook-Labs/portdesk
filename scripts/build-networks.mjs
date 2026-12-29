@@ -1,17 +1,19 @@
 // Build both agent networks with the official agentify-website builder, and fail on any
 // error or warning. Also copies tools/oaw-audit into site/vendor/oaw-audit for the
-// page's Spec Auditor drawer, and re-signs attestation.json in site/ and peer/ when the
-// files it covers changed.
+// page's Spec Auditor drawer, writes the badge images into site/badges, and re-signs
+// attestation.json in site/ and peer/ when the files it covers changed.
 //
 // Usage: node scripts/build-networks.mjs [--check] [--skill <skills/agentify-website folder>]
 //   --check  Only check that the generated files are up to date (build_network.mjs --check).
 //   --skill  Use the builder from another copy of the skill, such as a fresh checkout of
 //            cognizant-ai-labs/agentic-web. The default is the unchanged copy in vendor/.
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { signSources } from "./sign-attestations.mjs";
+import { Auditor } from "../tools/oaw-audit/auditor.mjs";
+import { badgeFile, badgeSvg } from "../tools/oaw-audit/badge.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const NETWORKS = [
@@ -46,8 +48,36 @@ export function buildOne(builder, network, check = false, cwd = ROOT) {
 export async function syncAuditor() {
   const target = path.join(ROOT, "site", "vendor", "oaw-audit");
   await mkdir(target, { recursive: true });
-  for (const file of ["auditor.mjs", "runtime-fingerprint.mjs"]) {
+  for (const file of ["auditor.mjs", "badge.mjs", "runtime-fingerprint.mjs"]) {
     await copyFile(path.join(ROOT, "tools", "oaw-audit", file), path.join(target, file));
+  }
+}
+
+/**
+ * Every result the 12 checks can give, one per badge image.
+ *
+ * :return: Report summaries with distinct badge file names.
+ */
+export function badgeResults(checks = 12) {
+  const results = new Map();
+  for (let pass = 0; pass <= checks; pass += 1) {
+    for (let warn = 0; pass + warn <= checks; warn += 1) {
+      const summary = Auditor.summarize(pass, warn, checks - pass - warn);
+      results.set(badgeFile(summary), summary);
+    }
+  }
+  return [...results.values()];
+}
+
+/**
+ * Write site/badges, the images that README badge snippets point to. A static host cannot
+ * draw a badge per request, so each possible one is drawn here.
+ */
+export async function writeBadges() {
+  const target = path.join(ROOT, "site", "badges");
+  await mkdir(target, { recursive: true });
+  for (const result of badgeResults()) {
+    await writeFile(path.join(target, badgeFile(result)), badgeSvg(result));
   }
 }
 
@@ -58,6 +88,7 @@ async function main(argv) {
   const builder = path.join(skill, "scripts", "build_network.mjs");
   if (!check) {
     await syncAuditor();
+    await writeBadges();
   }
   let failed = false;
   for (const network of NETWORKS) {

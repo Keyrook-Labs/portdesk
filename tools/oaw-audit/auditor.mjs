@@ -193,9 +193,6 @@ export class Auditor {
     await this.checkSlyData();
     await this.checkHosting();
     const count = level => this.checks.filter(check => check.status === level).length;
-    const pass = count("PASS");
-    const warn = count("WARN");
-    const fail = count("FAIL");
     return {
       tool: "oaw-audit",
       version: AUDITOR_VERSION,
@@ -205,13 +202,18 @@ export class Auditor {
       generatedAt: new Date().toISOString(),
       network: this.facts.networkName || null,
       checks: this.checks,
-      summary: {
-        pass, warn, fail,
-        total: this.checks.length,
-        score: Math.round(((pass + warn * 0.5) / this.checks.length) * 100),
-        status: fail ? "FAIL" : warn ? "WARN" : "PASS",
-      },
+      summary: Auditor.summarize(count("PASS"), count("WARN"), count("FAIL")),
     };
+  }
+
+  /**
+   * The score and status for a number of checks in each state.
+   *
+   * :return: {pass, warn, fail, total, score, status}.
+   */
+  static summarize(pass, warn, fail) {
+    const total = pass + warn + fail;
+    return { pass, warn, fail, total, score: Math.round(((pass + warn * 0.5) / total) * 100), status: fail ? "FAIL" : warn ? "WARN" : "PASS" };
   }
 
   // C01 -------------------------------------------------------------------------------
