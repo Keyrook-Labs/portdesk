@@ -225,6 +225,7 @@ export class AssistantMount {
         "Cargo": preview.lines.map(line => `${line.quantity} × ${line.sku} (HS ${line.hsCode})`).join("; "),
         "Import duties": preview.importDuties,
         "Freight quote": preview.freight,
+        "Quote provenance": preview.freightProvenance,
         "Exporter pays": `${preview.totalPayable} under ${preview.incoterm}`,
         "Documents on file": preview.documentsOnFile,
         "Margin guardrail": preview.marginGuardrail === "pass" ? "pass" : "warn (accepted by the visitor)",

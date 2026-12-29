@@ -58,7 +58,7 @@ export class AuditorPanel {
       h("header", { class: "drawer-head" },
         h("div", {}, h("p", { class: "form-no" }, "oaw-audit 0.3 · community tool"), h("h2", { id: "auditor-heading" }, "Spec Auditor")),
         h("button", { type: "button", class: "button-outline small", onclick: () => dialog.close() }, "Close")),
-      h("p", { class: "fine" }, "Twelve checks against the Open Agentic Web MVP profile 0.3 as the agentify-website skill builds it: manifest, network file, discovery parity, an unmodified runtime, the action bridge, callerOrigins on shared actions, guards on irreversible actions, leftovers and secrets, partner links and consent labels, grounding, the sly_data boundary and hosting headers. Any CORS-enabled site works, and each result has a shareable link and a README badge."),
+      h("p", { class: "fine" }, "Twelve checks against the Open Agentic Web MVP profile 0.3 as the agentify-website skill builds it: manifest, network file, discovery parity, the reference runtime and action-bridge page (the profile also allows other runtimes), callerOrigins on shared actions, guards on irreversible actions, leftovers and secrets, partner links and consent labels, grounding, every agent's sly_data boundary and hosting headers. Any CORS-enabled site works, and each result has a shareable link and a README badge."),
       form,
       chips,
       results,

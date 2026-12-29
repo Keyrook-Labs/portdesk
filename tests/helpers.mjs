@@ -159,7 +159,8 @@ export async function standInBridge(t, { hidden = [], announceFrom = PEER_BASE, 
       port.onmessage = async ({ data }) => {
         received.push(data);
         if (data.type === "catalog") {
-          port.postMessage({ id: data.id, ok: true, value: shared.map(({ name, effect }) => ({ name, effect })) });
+          // The definitions serveActionBridge sends, so registerRemoteActions can use them.
+          port.postMessage({ id: data.id, ok: true, value: shared.map(({ name, description, inputSchema, effect, availability }) => ({ name, description, inputSchema, effect, availability })) });
           return;
         }
         try {

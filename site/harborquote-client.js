@@ -2,12 +2,15 @@
 // consent card, then calls HarborQuote's shared read through HarborQuote's action bridge,
 // with the runtime's own ActionRegistry and registerRemoteActions, exactly as the runtime
 // does after a visitor allows a partner call. Only the lane, mode, cargo class, weight
-// and volume are sent. sly-guard.js checks every message on the way out.
+// and volume are sent. sly-guard.js checks every message on the way out, and track() keeps
+// a receipt for each quote token on the way back.
 import { App } from "./app.js";
 import "./sly-guard.js";
 import { ActionRegistry } from "./runtime/actions.js";
-import { registerRemoteActions } from "./runtime/action-transport.js";
+import { ActionBridgeClient, registerRemoteActions } from "./runtime/action-transport.js";
 import { h } from "./desk-view.js";
+
+const TRACKED = Symbol.for("portdesk.quote-receipts");
 
 /**
  * Finds HarborQuote, asks the visitor, and fetches quotes over the action bridge.
@@ -17,6 +20,8 @@ export class HarborQuoteClient {
   static OVERRIDE_KEY = "portdesk.harborquoteBase";
   static networkUrl = null;
   static registry = new ActionRegistry();
+  // The desk that keeps this page session's quote receipts.
+  static desk = App.page;
 
   /**
    * Read the partner's network URL from this site's published network file.
@@ -52,6 +57,46 @@ export class HarborQuoteClient {
     }
     const url = await HarborQuoteClient.discover();
     return url.slice(0, url.lastIndexOf("/"));
+  }
+
+  /**
+   * :param origin: A bridge's origin.
+   * :return: A promise of true for HarborQuote's: the published partner, or the folder the
+   *   visitor set under Partner address.
+   */
+  static async isHarborQuote(origin) {
+    const urls = [await HarborQuoteClient.discover(), await HarborQuoteClient.base()];
+    return urls.some(url => new URL(url).origin === origin);
+  }
+
+  /**
+   * Keep a receipt for each quote token that HarborQuote's action bridge returns, whoever
+   * asked: the Request quote button, the replay, the Cross-Origin Wire or the assistant's
+   * partner agent. The runtime's bridge client gives its port only to the origin of its
+   * URL, so a reply on it comes from that origin. Safe to call twice.
+   *
+   * :param Client: A class with url and request(type, payload), as ActionBridgeClient.
+   */
+  static track(Client = ActionBridgeClient) {
+    if (Object.hasOwn(Client.prototype, TRACKED)) {
+      return;
+    }
+    const request = Client.prototype.request;
+    Client.prototype.request = async function trackedRequest(type, payload = {}) {
+      const value = await request.call(this, type, payload);
+      if (type === "execute" && typeof value?.quoteToken === "string") {
+        try {
+          const origin = new URL(this.url).origin;
+          if (await HarborQuoteClient.isHarborQuote(origin)) {
+            HarborQuoteClient.desk.recordBridgeQuote({ token: value.quoteToken, origin, action: payload.name });
+          }
+        } catch (error) {
+          // Without a receipt the token shows as external, which claims less.
+        }
+      }
+      return value;
+    };
+    Object.defineProperty(Client.prototype, TRACKED, { value: true });
   }
 
   /**
@@ -175,6 +220,8 @@ export class HarborQuoteClient {
     document.getElementById("freight-form").addEventListener("submit", HarborQuoteClient.onRequest);
   }
 }
+
+HarborQuoteClient.track();
 
 if (typeof window !== "undefined" && typeof document !== "undefined" && document.body) {
   HarborQuoteClient.mount().catch(error => console.error("HarborQuote link setup failed", error));

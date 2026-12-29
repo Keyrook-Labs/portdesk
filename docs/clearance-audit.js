@@ -22,7 +22,7 @@ const count = value => (Number.isFinite(value) ? value.toLocaleString("en-US") :
  * Builds the report.
  */
 export class ClearanceAudit {
-  static VERSION = "1.7";
+  static VERSION = "1.9";
 
   static PUBLISHER_STATES = {
     verified: "verified in this browser: signature, files and origin",
@@ -160,6 +160,8 @@ export class ClearanceAudit {
       })),
       totals: Object.fromEntries(["goodsValueCents", "dutiesCents", "feesCents", "importVatCents", "totalPayableCents"].map(key => [key, integer(totals[key])])),
     };
+    const provenance = record(source.freightQuoteProvenance);
+    facts.provenance = { status: string(provenance.status), origin: string(provenance.origin) };
     const parsed = CustomsEngine.parseQuoteToken(source.freightQuoteToken);
     facts.quote = parsed.ok ? parsed.quote : null;
     facts.quoteProblem = parsed.ok ? null : parsed.reason;
@@ -361,6 +363,16 @@ export class ClearanceAudit {
     ];
   }
 
+  // What the sealing desk recorded about the quote token. It is the signer's own record.
+  static provenance({ status, origin }) {
+    if (status === "bridge-verified") {
+      return `Bridge-Verified by the sealing desk, which received this token from ${ClearanceAudit.code(origin)}`;
+    }
+    return status === "format-digest-checked"
+      ? "Format & Digest Checked only: the sealing desk did not fetch this token over HarborQuote's bridge"
+      : "not recorded in this certificate";
+  }
+
   static freight(facts) {
     const { text } = ClearanceAudit;
     const quote = facts.quote;
@@ -376,6 +388,7 @@ export class ClearanceAudit {
       ...head,
       ...ClearanceAudit.table(["Item", "Quoted"], [
         ["Quote", `${text(quote.quoteId)}, token digest verified`],
+        ["Quote provenance", ClearanceAudit.provenance(facts.provenance)],
         ["Voyage", `${text(quote.originPort)} → ${text(quote.destinationPort)}, carrier ${text(quote.carrier)}`],
         ["Mode and equipment", equipment],
         ["Cargo", `${text(quote.cargoClass)}, ${count(quote.grossKg)} kg, ${count(quote.volumeCm3 / 100)} m³`],

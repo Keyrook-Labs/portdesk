@@ -112,8 +112,9 @@
 
   <text x="780" y="402" class="mono label ink3">QUOTE TOKEN</text>
   <text x="780" y="422" class="mono ink2" font-size="11">HQ1.VNCLI.NLRTM.FCL.….digest</text>
-  <text x="780" y="440" class="sans ink2" font-size="11.5">PortDesk re-checks lane, cargo, validity</text>
-  <text x="780" y="456" class="sans ink2" font-size="11.5">and digest before it seals the filing.</text>
+  <text x="780" y="439" class="sans ink2" font-size="11.5">PortDesk re-checks lane, cargo, validity and</text>
+  <text x="780" y="454" class="sans ink2" font-size="11.5">the unkeyed digest, and records whether this</text>
+  <text x="780" y="469" class="sans ink2" font-size="11.5">session got the token over the bridge.</text>
   <line x1="780" y1="476" x2="1140" y2="476" class="rule"/>
   <text x="780" y="498" class="sans ink2" font-size="11.5">Never books, charges or reads visitor data.</text>
   <text x="780" y="515" class="sans ink2" font-size="11.5">Cannot see PortDesk's chat or sly_data.</text>

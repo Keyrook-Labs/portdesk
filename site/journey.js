@@ -39,9 +39,14 @@ export class ClearanceJourney {
           : "Add cargo lines. PortDesk classifies each SKU to its HS code.",
     };
 
-    let quoteHint = "Press Request quote. A consent card asks you before anything is sent to HarborQuote.";
-    if (quoteDone) {
-      quoteHint = "The HarborQuote quote is attached and its digest matches this cargo.";
+    const bridged = quote?.provenance.status === "bridge-verified";
+    let quoteHint = "Press Request quote (a consent card asks you first), or run the Cross-Origin Wire handshake and attach its quote.";
+    if (quoteDone && bridged) {
+      quoteHint = "HarborQuote's bridge sent this quote in this session, and it fits the cargo.";
+    } else if (quoteDone) {
+      quoteHint = sealed
+        ? "The seal records this quote as format and digest checked only."
+        : "This quote fits the cargo and passes its checksum, but did not come over HarborQuote's bridge in this session. Press Request quote to fetch it live.";
     } else if (quote) {
       quoteHint = "This quote no longer fits the filing; the Freight card says why. Press Request quote for a new one.";
     }
@@ -50,7 +55,7 @@ export class ClearanceJourney {
       title: "Freight Quote",
       done: quoteDone,
       tone: quoteDone ? "done" : quote ? "warn" : "todo",
-      status: quoteDone ? "Digest Verified" : quote ? "Stale quote" : "Pending",
+      status: quoteDone ? (bridged ? "Bridge-Verified" : "Digest Checked") : quote ? "Stale quote" : "Pending",
       ref: quote ? `HQ-…-${quote.quoteId.split("-").pop()}` : "from HarborQuote",
       hint: quoteHint,
     };

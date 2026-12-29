@@ -573,8 +573,14 @@ export class DeskView {
       return;
     }
     const row = (label, value) => [h("dt", {}, label), h("dd", { class: "mono" }, value)];
+    const bridged = quote.provenance.status === "bridge-verified";
+    let badge = bridged ? "bridge-verified" : "digest checked";
+    if (!quote.fitsFiling) {
+      badge = "stale";
+    }
     body.replaceChildren(
-      h("p", { class: "quote-id mono" }, quote.quoteId, h("span", { class: quote.fitsFiling ? "badge ok" : "badge warn" }, quote.fitsFiling ? "digest verified" : "stale")),
+      h("p", { class: "quote-id mono" }, quote.quoteId, h("span", { class: quote.fitsFiling && bridged ? "badge ok" : "badge warn" }, badge)),
+      h("p", { class: `quote-provenance ${bridged ? "bridged" : "external"}` }, quote.provenance.label),
       h("dl", { class: "kv" },
         ...row("Lane", quote.lane),
         ...row("Equipment", quote.equipment),
@@ -584,7 +590,7 @@ export class DeskView {
         ...row("Destination", quote.destinationCharges),
         ...row("Transit", `${quote.transitDays} d + ${quote.congestionBufferDays} d buffer`),
         ...row("Valid until", quote.validUntil),
-        ...row("Source", quote.source === "page" ? "page button" : "assistant"),
+        ...row("Source", { page: "page button", wire: "Cross-Origin Wire" }[quote.source] || "assistant"),
       ),
       ...quote.problems.map(problem => h("p", { class: "form-error" }, problem)),
     );
@@ -596,7 +602,12 @@ export class DeskView {
     $("documents-count").textContent = `${docs.filter(doc => doc.onFile).length} of ${docs.length} on file`;
     $("document-list").replaceChildren(...docs.map(doc => h("li", {},
       h("label", { class: "check" },
-        h("input", { type: "checkbox", checked: doc.onFile, disabled: locked, onchange: event => DeskView.desk.attestDocument(doc.id, event.target.checked) }),
+        h("input", { type: "checkbox", checked: doc.onFile, disabled: locked, onchange: event => {
+          // A refusal, such as during sealing, puts the box back.
+          if (!DeskView.desk.attestDocument(doc.id, event.target.checked).ok) {
+            DeskView.render();
+          }
+        } }),
         h("span", {}, doc.title, h("span", { class: "row-sub" }, doc.reasons[0] + (doc.reasons.length > 1 ? ` (+${doc.reasons.length - 1})` : "")))),
     )));
   }
@@ -638,7 +649,8 @@ export class DeskView {
     }
     parts.push(quote ? `${quote.transitDays} d transit` : "transit on quote");
     const stage = state.status === "sealed" ? "sealed" : quote ? "quoted" : "planned";
-    const stageText = { sealed: "Pre-cleared", quoted: "Quoted by HarborQuote", planned: "Planned" }[stage];
+    const bridged = quote?.provenance.status === "bridge-verified";
+    const stageText = { sealed: "Pre-cleared", quoted: bridged ? "Quoted by HarborQuote" : "Quote attached, digest checked", planned: "Planned" }[stage];
     const node = (end, place) => h("div", { class: `route-node ${end}` },
       s("svg", { class: "route-mark", viewBox: "0 0 24 24", "aria-hidden": "true" },
         s("circle", { cx: 12, cy: 12, r: 9 }),
@@ -676,7 +688,7 @@ export class DeskView {
     if (request.ok) {
       const bytes = new TextEncoder().encode(JSON.stringify(request.args)).length;
       $("fw-shared").replaceChildren(...Object.entries(request.args).flatMap(([key, value]) => [h("dt", {}, key), h("dd", {}, String(value))]));
-      $("fw-shared-foot").textContent = `${Object.keys(request.args).length} fields, ${bytes} bytes of JSON. ${state.freightQuote ? "Sent once, after you allowed it." : "Sent only after you allow it."} The Cross-Origin Wire also sends the container type and HS codes.`;
+      $("fw-shared-foot").textContent = `${Object.keys(request.args).length} fields, ${bytes} bytes of JSON. ${state.freightQuote?.provenance.status === "bridge-verified" ? "Sent to HarborQuote at your request." : "Sent only when you ask for a quote."} The Cross-Origin Wire also sends the container type and HS codes.`;
     } else {
       $("fw-shared").replaceChildren();
       $("fw-shared-foot").textContent = request.reason;

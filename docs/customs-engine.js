@@ -22,6 +22,9 @@ export class CustomsEngine {
   // Air freight volumetric factor: 1 m³ counts as 167 kg (IATA 1:6000).
   static AIR_KG_PER_M3 = 167;
 
+  // A quote token that this page session did not receive over HarborQuote's action bridge.
+  static EXTERNAL_QUOTE = "Format & Digest Checked (external/manual token — not fetched via live bridge in this session)";
+
   /**
    * Format cents as US dollars, such as "$1,234.50".
    *
@@ -240,6 +243,23 @@ export class CustomsEngine {
       splitPayloadPct: Math.round((profile.grossKg / (box.kg * plan.count)) * 100),
       splitCubePct: Math.round((profile.volumeM3 / (box.m3 * plan.count)) * 100),
     };
+  }
+
+  /**
+   * Say where a quote token came from. The HQ1 digest is an unkeyed checksum, not the
+   * issuer's signature: it catches a changed or mistyped token, but anyone can recompute it.
+   * Only a token that arrived over HarborQuote's action bridge is Bridge-Verified.
+   *
+   * :param receipt: {origin, receivedAt, action} of that bridge reply, or undefined.
+   * :return: {status: "bridge-verified" or "format-digest-checked", label, origin?,
+   *   receivedAt?, action?}.
+   */
+  static quoteProvenance(receipt) {
+    if (!receipt) {
+      return { status: "format-digest-checked", label: CustomsEngine.EXTERNAL_QUOTE };
+    }
+    const { origin, receivedAt, action } = receipt;
+    return { status: "bridge-verified", label: `Bridge-Verified (${origin})`, origin, receivedAt, action };
   }
 
   /**

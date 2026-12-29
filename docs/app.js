@@ -1,7 +1,9 @@
 // PortDesk page script. It creates the one page object, App.page, that both the page's
 // own buttons and the assistant's website_* actions call, so both follow the same rules.
 // The confidential vault (wholesale costs, margin floor, exporter tax ID) lives only in
-// this object and in this browser's localStorage. No method returns its values.
+// this object and in this browser's localStorage. No method returns its values. The object
+// also keeps this session's receipts for quote tokens that came over HarborQuote's bridge,
+// and refuses every change while a seal is being signed.
 import { CustomsData } from "./customs-data.js";
 import { CustomsEngine } from "./customs-engine.js";
 import { CustomsSeal } from "./seal.js";
@@ -103,6 +105,7 @@ export class ClearanceDesk {
 
   static MAX_LINES = 12;
   static MAX_QUANTITY = 100000;
+  static SEALING = "Filing is currently being sealed.";
 
   /**
    * :param options: {storage, clock, subtle, partnerPage}.
@@ -116,6 +119,8 @@ export class ClearanceDesk {
     this.version = 1;
     this.sealing = false;
     this.signingKey = null;
+    // Quote token -> {origin, action, receivedAt}, for this page session only.
+    this.quoteReceipts = new Map();
     this.loadDraft(ClearanceDesk.SEED);
   }
 
@@ -151,9 +156,42 @@ export class ClearanceDesk {
 
   changed() {
     this.version += 1;
+    this.notify();
+  }
+
+  notify() {
     for (const listener of this.listeners) {
       listener(this);
     }
+  }
+
+  // The answer to every change asked for while a seal is being signed.
+  sealingRefusal() {
+    return { ok: false, reason: ClearanceDesk.SEALING, field: "status" };
+  }
+
+  /**
+   * Remember a quote token that HarborQuote's action bridge returned to this page. Page
+   * only: no action reaches it, so neither the assistant nor a pasted token can claim it.
+   *
+   * :param receipt: {token, origin, action}.
+   */
+  recordBridgeQuote({ token, origin, action }) {
+    this.quoteReceipts.set(token.trim(), { origin, action, receivedAt: this.clock().toISOString() });
+    if (!this.sealed && this.filing.freightQuote?.token === token.trim()) {
+      // Only the description of the attached quote changed, so the version stands.
+      this.notify();
+    }
+  }
+
+  /**
+   * How this session came by a quote token.
+   *
+   * :param token: The quote token.
+   * :return: See CustomsEngine.quoteProvenance.
+   */
+  quoteProvenance(token) {
+    return CustomsEngine.quoteProvenance(this.quoteReceipts.get(token));
   }
 
   /**
@@ -307,9 +345,13 @@ export class ClearanceDesk {
   publicQuote(quote) {
     const profile = CustomsEngine.profile(this.filing.lines);
     const problems = CustomsEngine.quoteProblems(quote, this.filing.destination, profile, this.today().iso);
+    // A sealed filing keeps what its manifest says, whatever this session learns later.
+    const manifest = this.sealed?.manifest;
+    const provenance = manifest?.freightQuoteToken === quote.token ? manifest.freightQuoteProvenance : this.quoteProvenance(quote.token);
     return {
       quoteId: quote.quoteId,
       source: this.filing.quoteSource,
+      provenance: { ...provenance },
       lane: `${quote.originPort} → ${quote.destinationPort}`,
       mode: quote.mode,
       equipment: quote.mode === "AIR" ? `${quote.chargeableKg} kg chargeable` : `${quote.containers} × ${quote.equipment}`,
@@ -347,6 +389,9 @@ export class ClearanceDesk {
    * :return: {ok: true, version, changes, state} or a refusal.
    */
   addOrUpdateCargo(args) {
+    if (this.sealing) {
+      return this.sealingRefusal();
+    }
     if (this.sealed) {
       return { ok: false, reason: `Filing ${this.sealed.certificate.filingId} is sealed. Start a new filing on the page to change cargo.`, field: "status" };
     }
@@ -413,7 +458,7 @@ export class ClearanceDesk {
       }
       quote = parsed.quote;
       quoteSource = args.quoteSource || "assistant";
-      changes.push(`freight quote ${quote.quoteId} attached`);
+      changes.push(`freight quote ${quote.quoteId} attached · ${this.quoteProvenance(quote.token).label}`);
     }
     if (destination !== this.filing.destination) {
       changes.push(`destination ${destination}`);
@@ -445,6 +490,9 @@ export class ClearanceDesk {
    * :return: {ok} or a refusal.
    */
   attestDocument(id, onFile) {
+    if (this.sealing) {
+      return this.sealingRefusal();
+    }
     if (this.sealed) {
       return { ok: false, reason: "This filing is sealed.", field: "status" };
     }
@@ -468,6 +516,9 @@ export class ClearanceDesk {
    * :return: {ok} or a refusal.
    */
   updateVault(changes) {
+    if (this.sealing) {
+      return this.sealingRefusal();
+    }
     const result = this.vault.update(changes);
     if (result.ok) {
       this.lastPreview = null;
@@ -482,6 +533,9 @@ export class ClearanceDesk {
    * :return: {ok, version}.
    */
   startNewFiling() {
+    if (this.sealing) {
+      return this.sealingRefusal();
+    }
     this.loadDraft(ClearanceDesk.SEED);
     this.changed();
     return { ok: true, version: this.version };
@@ -494,6 +548,9 @@ export class ClearanceDesk {
    * :return: {ok, version} or a refusal.
    */
   loadCorridor(id) {
+    if (this.sealing) {
+      return this.sealingRefusal();
+    }
     const corridor = CustomsData.CORRIDORS.find(entry => entry.id === id);
     if (!corridor) {
       return { ok: false, reason: `Unknown export lane ${id}.`, field: "corridor" };
@@ -562,6 +619,7 @@ export class ClearanceDesk {
       customsFees: computed.feeLines.map(fee => `${fee.name} ${fee.amount}`),
       importVat: computed.importVat,
       freight: quote ? CustomsEngine.usd(quote.totalCents) : null,
+      freightProvenance: quote ? this.quoteProvenance(quote.token).label : null,
       breakdown: computed.breakdown.map(row => ({ item: row.item, amount: row.amount, paidBy: row.paidBy })),
       totalPayable: computed.totalPayable,
       totalPayableUsd: computed.totalPayableUsd,
@@ -588,7 +646,8 @@ export class ClearanceDesk {
    * Changes nothing.
    *
    * :param args: {expectedVersion, expectedTotalPayableUsd, declarantName, acknowledgeMarginWarning?}.
-   * :return: {ok: true, preview, declarant} or a refusal.
+   * :return: {ok: true, preview, declarant, expectedVersion, expectedTotalPayableCents} or a
+   *   refusal.
    */
   checkSeal(args) {
     const declarant = typeof args.declarantName === "string" ? args.declarantName.trim().replace(/\s+/g, " ") : "";
@@ -596,7 +655,7 @@ export class ClearanceDesk {
       return { ok: false, reason: "Give the declarant's full name (2 to 80 characters).", field: "declarantName" };
     }
     if (this.sealing) {
-      return { ok: false, reason: "A seal is already being signed.", field: "status" };
+      return this.sealingRefusal();
     }
     if (args.expectedVersion !== this.version) {
       return { ok: false, reason: `The filing changed: it is at version ${this.version}, not ${args.expectedVersion}. Preview it again and pass the new version and total.`, field: "expectedVersion" };
@@ -605,13 +664,15 @@ export class ClearanceDesk {
     if (!preview.ok) {
       return { ok: false, reason: preview.reason, field: "filing" };
     }
-    if (Math.round(Number(args.expectedTotalPayableUsd) * 100) !== Math.round(preview.totalPayableUsd * 100)) {
-      return { ok: false, reason: `The total payable is ${preview.totalPayable}, not ${CustomsEngine.usd(Math.round(Number(args.expectedTotalPayableUsd) * 100))}. Confirm the new total with the visitor first.`, field: "expectedTotalPayableUsd" };
+    const expectedTotalPayableCents = Math.round(Number(args.expectedTotalPayableUsd) * 100);
+    if (expectedTotalPayableCents !== Math.round(preview.totalPayableUsd * 100)) {
+      return { ok: false, reason: `The total payable is ${preview.totalPayable}, not ${CustomsEngine.usd(expectedTotalPayableCents)}. Confirm the new total with the visitor first.`, field: "expectedTotalPayableUsd" };
     }
     if (preview.marginGuardrail !== "pass" && args.acknowledgeMarginWarning !== true) {
       return { ok: false, reason: "The private margin check is below the exporter's floor. Seal only if the visitor accepts that, with acknowledgeMarginWarning true.", field: "acknowledgeMarginWarning" };
     }
-    return { ok: true, preview: preview, declarant: declarant };
+    // The confirmed version and total are copied, so the caller cannot change them later.
+    return { ok: true, preview: preview, declarant: declarant, expectedVersion: args.expectedVersion, expectedTotalPayableCents };
   }
 
   /**
@@ -635,6 +696,7 @@ export class ClearanceDesk {
       claimPreference: this.filing.claimPreference,
       lines: computed.lines.map(line => ({ sku: line.sku, hsCode: line.hsCode, quantity: line.quantity, customsValueCents: line.goodsValueCents, dutyCents: line.dutyCents })),
       freightQuoteToken: this.filing.freightQuote.token,
+      freightQuoteProvenance: this.quoteProvenance(this.filing.freightQuote.token),
       documents: this.documents().map(doc => doc.id),
       totals: { goodsValueCents: computed.goodsValueCents, dutiesCents: computed.dutiesCents, feesCents: computed.feesCents, importVatCents: computed.importVatCents, totalPayableCents: computed.totalPayableCents, totalPayable: computed.totalPayable },
     };
@@ -652,17 +714,23 @@ export class ClearanceDesk {
     if (!check.ok) {
       return check;
     }
+    // Everything the seal covers is read here, before the first await. Making the key and
+    // signing take time, and nothing that happens meanwhile may reach what gets signed.
+    const nonceBytes = new Uint8Array(16);
+    globalThis.crypto.getRandomValues(nonceBytes);
+    const nonce = Array.from(nonceBytes, byte => byte.toString(16).padStart(2, "0")).join("");
+    const manifest = this.sealedManifest(check.declarant, nonce);
+    const margin = this.lastPreview.margin;
+    const taxId = this.vault.values.taxId;
     this.sealing = true;
     try {
-      if (!this.signingKey) {
-        this.signingKey = await CustomsSeal.createKey(this.subtle);
-      }
-      const nonceBytes = new Uint8Array(16);
-      globalThis.crypto.getRandomValues(nonceBytes);
-      const nonce = Array.from(nonceBytes, byte => byte.toString(16).padStart(2, "0")).join("");
-      const manifest = this.sealedManifest(check.declarant, nonce);
+      this.signingKey ||= await CustomsSeal.createKey(this.subtle);
       const certificate = await CustomsSeal.sign(manifest, this.signingKey, this.clock().toISOString(), this.subtle);
-      this.sealed = { certificate, manifest, margin: this.lastPreview?.margin, commitmentNonce: nonce };
+      // Commit only the version and the total that were confirmed.
+      if (this.version !== check.expectedVersion || manifest.totals.totalPayableCents !== check.expectedTotalPayableCents) {
+        return { ok: false, reason: "The filing changed while it was being sealed, so nothing was sealed. Preview it again.", field: "expectedVersion" };
+      }
+      this.sealed = { certificate, manifest, margin, commitmentNonce: nonce };
     } finally {
       this.sealing = false;
     }
@@ -680,7 +748,7 @@ export class ClearanceDesk {
       note: "This is the exporter's pre-clearance seal, not a customs authority decision. Verify it with the Verify button on the page.",
       version: this.version,
       sly_data: {
-        private_seal_ledger: `Sealed for tax ID ${this.vault.values.taxId} (private commitment nonce ${this.sealed.commitmentNonce}); margin check ${this.sealed.margin ? this.sealed.margin.status : "n/a"}.`,
+        private_seal_ledger: `Sealed for tax ID ${taxId} (private commitment nonce ${this.sealed.commitmentNonce}); margin check ${this.sealed.margin ? this.sealed.margin.status : "n/a"}.`,
       },
     };
   }

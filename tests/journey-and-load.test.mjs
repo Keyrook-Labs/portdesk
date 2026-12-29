@@ -76,7 +76,7 @@ test("the journey walks cargo, quote, documents and seal in order", async () => 
   assert.equal(desk.addOrUpdateCargo({ freightQuoteToken: quote.quoteToken }).ok, true);
   journey = ClearanceJourney.steps(desk.getExportState());
   assert.equal(journey.next, "documents");
-  assert.deepEqual([journey.steps[1].status, journey.steps[1].ref], ["Digest Verified", `HQ-…-${quote.quoteId.split("-").pop()}`]);
+  assert.deepEqual([journey.steps[1].status, journey.steps[1].ref], ["Digest Checked", `HQ-…-${quote.quoteId.split("-").pop()}`]);
 
   const documents = desk.documents();
   for (const doc of documents.slice(0, 4)) {

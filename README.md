@@ -37,8 +37,9 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 - **Publisher attestation.** Both sites sign their agent files with ECDSA P-256. A header
   pill verifies the signature in your browser, and BeaconGrid's prober scores both hosted
   builds 100/100 **Attested** ([details](#publisher-attestation)).
-- **oaw-audit** (`tools/oaw-audit/`) runs 12 checks against the Open Agentic Website MVP
-  profile 0.3 on a local folder or a live URL. PortDesk also runs it in the browser from
+- **oaw-audit** (`tools/oaw-audit/`) runs 12 checks on a local folder or a live URL,
+  validating against the Open Agentic Web reference runtime and action-bridge profile
+  ([MVP 0.3](#mvp-profile-03-conformance)). PortDesk also runs it in the browser from
   its **Spec Auditor** drawer, with one-click chips for PortDesk, HarborQuote
   (`harborquote-peer.pages.dev`), BeaconGrid (`keyrook-labs.github.io`) and Fieldcraft
   (`fieldcraft-optical.pages.dev`). Each result can be shared as a
@@ -46,6 +47,27 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
+
+## New in v1.9
+
+- **The seal signs what you confirmed.** The manifest, total and version are read before the
+  first `await`, so nothing that happens while Web Crypto makes the key or signs can change
+  them. Until the seal is committed, every change is refused with "Filing is currently
+  being sealed."
+- **Quote provenance.** An `HQ1` quote token ends in an unkeyed SHA-256 checksum.
+  HarborQuote does not sign it, and anyone can recompute it. PortDesk therefore keeps a
+  receipt for each quote token that HarborQuote's bridge returns during the page session,
+  and labels a filing's quote **Bridge-Verified (`<origin>`)** or **Format & Digest Checked
+  (external/manual token — not fetched via live bridge in this session)**. The freight
+  card, the seal dialog, the signed manifest and the audit export carry the label.
+- **Handshake → Attach Quote → Seal.** After **Run Live 2-Origin Handshake**, **Attach
+  Quote to Filing** puts that quote on Form PD-1 in one click.
+- **C11 reads every agent** (oaw-audit 0.3.1). A wildcard `sly_data` rule on any agent
+  fails, and a specialist that sends named fields to a partner warns.
+- **C04 and C05 name their reference.** They compare with the reference runtime and
+  action-bridge page. MVP 0.3 allows other runtimes.
+- **The replay says who ticks the documents.** That step is labelled **Demo operator
+  sign-off (physical docs confirmed)**.
 
 ## New in v1.8
 
@@ -95,7 +117,7 @@ the visitor's own LLM key. Both sites are static files with no backend.
 - **Simulate Tamper on the stamp.** The +$1 test now has a button under the crimson seal
   as well as in the Seal card.
 
-![PortDesk's Cross-Origin Wire after Test Leak Guard, calling the live peer: the origins http://127.0.0.1:18504 and https://harborquote-peer.pages.dev, the stamp Blocked before wire, 4 private fields stripped, 0 private bytes crossed postMessage, the attempted arguments with exporterTaxId, marginFloorUsd, commitmentNonce and unitCostCents struck through, and the allowlisted payload that was posted](docs_dev/screenshot-wire.png)
+![PortDesk's Cross-Origin Wire after a handshake and Test Leak Guard, calling the live peer: the origins http://127.0.0.1:18504 and https://harborquote-peer.pages.dev, the stamp Blocked before wire, 4 private fields stripped, 0 private bytes crossed postMessage, the attempted arguments with exporterTaxId, marginFloorUsd, commitmentNonce and unitCostCents struck through, the allowlisted payload that was posted, and HarborQuote's $6,590.00 quote with the Attach Quote to Filing button](docs_dev/screenshot-wire.png)
 
 ## New in v1.6
 
@@ -120,7 +142,7 @@ the visitor's own LLM key. Both sites are static files with no backend.
 
 | PortDesk (`http://localhost:8080/`) | HarborQuote (`http://localhost:8081/`) |
 | --- | --- |
-| ![PortDesk with the publisher-attested pill, four export-lane presets, the stress-test lane selected, the four-step journey and the privacy card showing Below floor](docs_dev/screenshot-portdesk.png) | ![HarborQuote with the publisher-attested pill, voyage schedule strip, clickable ocean lanes and live quote card](docs_dev/screenshot-harborquote.png) |
+| ![PortDesk with the publisher-attested pill, the recorded replay banner, the Cross-Origin Wire buttons, four export-lane presets, the four-step journey and the privacy card](docs_dev/screenshot-portdesk.png) | ![HarborQuote with the publisher-attested pill, voyage schedule strip, clickable ocean lanes and live quote card](docs_dev/screenshot-harborquote.png) |
 
 After sealing, by hand or with the recorded replay, HarborQuote's quote is attached, the
 filing is signed with ECDSA P-256, and the seal is stamped on Form PD-1. **Verify
@@ -136,7 +158,7 @@ sealed form on A4 without the controls. The Seal card's **Verify a certificate (
 checks any such file in the browser, before or after sealing, and names the failure:
 digest tampered, signature invalid, key swapped or missing fields.
 
-![Sealed PortDesk filing: crimson customs seal on Form PD-1, signature verified, Simulate Tamper (+1 USD) pressed with the tampered payload rejected, and the certificate download, print and Export Audit (.md) actions with the saved-audit note](docs_dev/screenshot-sealed.png)
+![Sealed PortDesk filing: the freight quote marked Bridge-Verified with HarborQuote's origin, the crimson customs seal on Form PD-1, signature verified, Simulate Tamper (+1 USD) pressed with the tampered payload rejected, and the certificate download, print and Export Audit (.md) actions with the saved-audit note](docs_dev/screenshot-sealed.png)
 
 ## Architecture
 
@@ -151,8 +173,11 @@ digest tampered, signature invalid, key swapped or missing fields.
    shared with the caller's origin (`callerOrigins`). HarborQuote shares only reads:
    `get_carrier_lanes`, `quote_freight_shipment`, `check_port_congestion`, `quote_voyage`
    and `compare_incoterms`.
-4. HarborQuote returns a quote with a `quoteToken` (lane, cargo, charges, validity and a
-   digest). PortDesk re-checks the token against its own manifest before it accepts it.
+4. HarborQuote returns a quote with a `quoteToken`: lane, cargo, charges, validity and an
+   unkeyed SHA-256 checksum. PortDesk checks the token against its own manifest before it
+   accepts it. The checksum catches a changed or mistyped token but is not an issuer
+   signature, so PortDesk also records the HarborQuote origin that sent the token in this
+   session. The exporter's ECDSA P-256 seal then covers the token and that record.
 5. To seal, `customs_sealing_officer` previews the filing and calls
    `website_seal_customs_filing` with the expected version and total payable. The page
    asks the visitor to confirm in a dialog before it signs.
@@ -167,7 +192,8 @@ or `Below floor`). The private margin check returns its figures only in `sly_dat
 (`private_margin_check`, `private_seal_ledger`). The runtime shows them to the visitor in a
 "Private to you" note and never puts them in a model prompt. The network allows them only
 `to_upstream`, with no `to_downstream` rule, so they never reach HarborQuote. oaw-audit
-check C11 fails a network that leaks `sly_data` downstream.
+check C11 reads every agent in a network: a wildcard downstream rule fails, and named
+fields that reach a partner warn.
 
 The Cross-Origin Wire sends HarborQuote two more public facts than a quote request, the
 container type and the HS codes, and audits what it sent. Whatever builds a call, the
@@ -203,7 +229,7 @@ addresses it is served from, and an ECDSA P-256 signature over the canonical JSO
 | `vendor/agentify-website/` | Official skill scripts: `build_network.mjs`, `serve_site.mjs`, templates |
 | `scripts/` | `serve.mjs`, `build-networks.mjs`, `build-pages.mjs`, `sign-attestations.mjs`, `verify-all.mjs` |
 | `site/attestation.js`, `peer/attestation.js` | The pill's in-browser check (identical files) |
-| `tests/` | 121 `node --test` tests |
+| `tests/` | 132 `node --test` tests |
 | `docs/` | GitHub Pages build output (`npm run build:pages`) |
 | `docs_dev/` | Screenshots, architecture diagram, demo script, Devpost text |
 
@@ -222,8 +248,11 @@ The two sites use different ports and host names, so each runtime's key storage 
 its own origin. Stop the servers with Ctrl+C.
 
 No API key? Select **Run the recorded replay** on PortDesk. It plays back a recorded
-assistant session against the page's real actions and HarborQuote's real bridge. You
-still answer the consent card and the seal dialog yourself.
+assistant session, with no model, against the page's real actions and HarborQuote's real
+bridge. You still answer the consent card and the seal dialog yourself, and a labelled demo
+operator sign-off ticks the documents. **Run Live 2-Origin Handshake** checks the two
+origins without a key. Live Neuro SAN agent delegation, with its consent card, runs in
+**Ask PortDesk** on your own key.
 
 ## Bring your own key (BYOK)
 
@@ -270,6 +299,11 @@ FAIL, and also on WARN with `--strict`; a badge is still written then, in crimso
 
 ### MVP profile 0.3 conformance
 
+oaw-audit validates against the Open Agentic Web reference runtime and action-bridge
+profile, as the agentify-website skill builds it. C04 and C05 compare `runtime/` and the
+bridge page with those references. MVP 0.3 itself allows other runtimes, so a site that
+fails only C04 or C05 may still conform to the specification.
+
 Both sites pass every check: `PASS · score 100/100 · 12 pass, 0 warn, 0 fail`.
 
 | Check | What it verifies | PortDesk | HarborQuote |
@@ -277,14 +311,14 @@ Both sites pass every check: `PASS · score 100/100 · 12 pass, 0 warn, 0 fail`.
 | C01 | `agent-manifest.json` structure | PASS | PASS |
 | C02 | Resolved `.network.json` matches the HOCON | PASS | PASS |
 | C03 | `.well-known` discovery and `agent-mcp.json` parity | PASS | PASS |
-| C04 | Unmodified official `runtime/` | PASS | PASS |
-| C05 | Action bridge integrity | PASS | PASS |
+| C04 | `runtime/` matches the reference runtime | PASS | PASS |
+| C05 | Reference action-bridge profile | PASS | PASS |
 | C06 | `callerOrigins` scope on shared actions | PASS | PASS |
 | C07 | Irreversible action pre-check and version/amount guard | PASS | PASS |
 | C08 | Anti-patterns: demo mode, placeholders, hardcoded secrets and private keys (PEM or JWK) | PASS | PASS |
 | C09 | Partner links and consent-card labels | PASS | PASS |
 | C10 | Grounding rules and sample-query parity | PASS | PASS |
-| C11 | `sly_data` privacy boundary | PASS | PASS |
+| C11 | `sly_data` privacy boundary, every agent | PASS | PASS |
 | C12 | Hosting headers (CORS, worker CSP, framing) | PASS | PASS |
 | | **Total** | **12/12** | **12/12** |
 
@@ -294,7 +328,7 @@ this machine. `npm run build:pages` replaces it with the hosted https URL.
 ## Verify
 
 ```sh
-npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 121 tests
+npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 132 tests
 npm test              # tests only, including every attestation's digests and signature
 npm run sign          # re-sign site/ and peer/ after editing an attested file
 npm run build:pages   # rebuild docs/ for GitHub Pages

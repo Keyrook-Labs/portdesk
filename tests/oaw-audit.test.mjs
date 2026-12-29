@@ -96,6 +96,49 @@ test("an edited runtime file and an edited bridge page fail C04 and C05", async 
   assert.equal(status(report, "C04"), "FAIL");
   assert.match(JSON.stringify(report.checks.find(c => c.id === "C04")), /runtime\/actions\.js differs/);
   assert.equal(status(report, "C05"), "FAIL");
+  // Both say what they compare with, and that MVP 0.3 does not require it.
+  assert.match(JSON.stringify(report.checks.find(c => c.id === "C04")), /reference runtime.*MVP 0\.3 allows other runtimes/);
+  assert.match(JSON.stringify(report.checks.find(c => c.id === "C05")), /reference action-bridge.*optional extension/);
+});
+
+/**
+ * Audit C11 on a two-agent network held in memory: the front agent delegates to a
+ * specialist, and the specialist calls a partner network.
+ *
+ * :param specialist: Extra members of the specialist, such as allow.
+ * :param front: Extra members of the front agent.
+ * :return: A promise of the C11 check.
+ */
+async function twoAgents(specialist, front = {}) {
+  const files = {
+    "agent-manifest.json": { networks: [{ name: "twin", front_man: "desk", hocon: "./twin.network.json" }] },
+    "twin.network.json": { tools: [
+      { name: "desk", tools: ["booker"], ...front },
+      { name: "booker", tools: ["https://partner.example/partner_network"], ...specialist },
+    ] },
+  };
+  const read = async rel => (Object.hasOwn(files, rel) ? JSON.stringify(files[rel]) : null);
+  const report = await Auditor.audit({ kind: "dir", label: "two agents", read, bytes: async () => null, list: async () => null });
+  return report.checks.find(check => check.id === "C11");
+}
+
+test("C11 inspects every agent: a specialist that forwards sly_data to a peer does not pass", async () => {
+  const named = await twoAgents({ allow: { to_downstream: { sly_data: ["private_margin_check"] } } });
+  assert.equal(named.status, "WARN");
+  assert.match(JSON.stringify(named.findings), /specialist booker: allow\.to_downstream sends private_margin_check to https:\/\/partner\.example\/partner_network/);
+  for (const rule of [["*"], true, { "*": true }, "*"]) {
+    assert.equal((await twoAgents({ allow: { to_downstream: { sly_data: rule } } })).status, "FAIL", JSON.stringify(rule));
+  }
+  // As in the runtime, the plain form counts only when to_downstream has no sly_data rule.
+  assert.equal((await twoAgents({ allow: { sly_data: { session: true, other: false } } })).status, "WARN");
+  assert.equal((await twoAgents({ allow: { sly_data: ["session"], to_downstream: { sly_data: false } } })).status, "PASS");
+  assert.equal((await twoAgents({})).status, "PASS");
+  // A wildcard fails on any agent, even one that calls no partner itself.
+  assert.equal((await twoAgents({}, { allow: { to_downstream: { sly_data: true } } })).status, "FAIL");
+  // A site action an older network file lists without a toolbox entry stays on this page.
+  assert.equal((await twoAgents({ tools: ["website_read"], allow: { to_downstream: { sly_data: ["session"] } } })).status, "PASS");
+  // An upstream rule that is not a list is read, not iterated.
+  assert.equal((await twoAgents({}, { allow: { to_upstream: { sly_data: true } } })).status, "PASS");
 });
 
 test("discovery files out of step with the manifest fail C03", async () => {

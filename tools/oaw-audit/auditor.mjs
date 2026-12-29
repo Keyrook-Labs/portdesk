@@ -1,16 +1,18 @@
-// oaw-audit: conformance and privacy-boundary auditor for Open Agentic Websites built with
-// the agentify-website skill (Worldwide Agentic Web MVP profile, static bundles).
+// oaw-audit: conformance and privacy-boundary auditor for Open Agentic Websites (MVP
+// profile 0.3, static bundles). It validates against the Open Agentic Web reference runtime
+// and action-bridge profile, as the agentify-website skill builds them. The specification
+// also allows other runtimes: C04 and C05 say whether a site matches the reference one.
 // Zero dependencies. Runs in Node 22+ and in browsers: give it a source that can read the
 // site's files, from a folder (cli.mjs) or over HTTP (UrlSource below).
 //
 // It checks what a calling site and a careful reviewer would check: the manifest and
-// network file, the discovery files, an unmodified runtime, the action bridge, the
+// network file, the discovery files, the runtime, the action bridge, the
 // callerOrigins each shared action uses, the guards on irreversible actions, leftovers
 // and secrets, partner links and consent labels, grounding, the sly_data boundary and the
 // hosting headers. Each check is PASS, WARN or FAIL with the reasons.
 import { RUNTIME_FINGERPRINT } from "./runtime-fingerprint.mjs";
 
-export const AUDITOR_VERSION = "0.3.0";
+export const AUDITOR_VERSION = "0.3.1";
 
 /**
  * Reads a site over HTTP(S). Works in Node and, for CORS-enabled sites, in a browser.
@@ -196,7 +198,7 @@ export class Auditor {
     return {
       tool: "oaw-audit",
       version: AUDITOR_VERSION,
-      profile: "Worldwide Agentic Web MVP 0.3 (static bundle, agentify-website)",
+      profile: "Open Agentic Web MVP 0.3 · reference runtime and action-bridge profile (agentify-website static bundle)",
       target: this.source.label,
       mode: this.source.kind,
       generatedAt: new Date().toISOString(),
@@ -335,13 +337,13 @@ export class Auditor {
       if (bytes === null) {
         missing += 1;
         if (missing <= 5) {
-          f.push({ level: "fail", text: `runtime/${rel} is missing` });
+          f.push({ level: "fail", text: `runtime/${rel} is missing from the reference runtime` });
         }
         continue;
       }
       if (await Auditor.sha256(bytes) !== hash) {
         changed += 1;
-        f.push({ level: "fail", text: `runtime/${rel} differs from the official runtime` });
+        f.push({ level: "fail", text: `runtime/${rel} differs from the reference runtime` });
       }
     }
     if (missing > 5) {
@@ -351,14 +353,16 @@ export class Auditor {
     if (listed) {
       for (const rel of listed) {
         if (!Object.hasOwn(expected, rel)) {
-          f.push({ level: "warn", text: `runtime/${rel} is not part of the official runtime` });
+          f.push({ level: "warn", text: `runtime/${rel} is not part of the reference runtime` });
         }
       }
     }
     if (!missing && !changed) {
-      f.push({ level: "pass", text: `All ${Object.keys(expected).length} runtime files match ${this.fingerprint.source}.` });
+      f.push({ level: "pass", text: `All ${Object.keys(expected).length} runtime files match the Open Agentic Web reference runtime (${this.fingerprint.source}).` });
+    } else {
+      f.push({ level: "info", text: "This check compares with the Open Agentic Web reference runtime. MVP 0.3 allows other runtimes, so judge a different one by its behaviour." });
     }
-    this.record("C04", "Unmodified official runtime/", f);
+    this.record("C04", "runtime/ matches the reference runtime", f);
   }
 
   // C05 -------------------------------------------------------------------------------
@@ -366,10 +370,13 @@ export class Auditor {
     const f = [];
     const html = await this.source.bytes("bridge/action-bridge.html");
     if (html === null) {
-      f.push({ level: "fail", text: "bridge/action-bridge.html is missing: callers wait 10 s, then ask for a popup, and the network never runs." });
+      f.push({ level: "fail", text: "bridge/action-bridge.html is missing: a caller on the reference runtime waits 10 s, then asks for a popup, and the network never runs." });
     } else {
       const same = await Auditor.sha256(html) === this.fingerprint.bridgeHtml;
-      f.push({ level: same ? "pass" : "fail", text: same ? "bridge/action-bridge.html is the official page" : "bridge/action-bridge.html was edited; rebuild it with build_network.mjs" });
+      f.push({ level: same ? "pass" : "fail", text: same ? "bridge/action-bridge.html is the reference page" : "bridge/action-bridge.html differs from the reference page; build_network.mjs writes it" });
+      if (!same) {
+        f.push({ level: "info", text: "This check compares with the reference action-bridge page. Cross-origin site actions are an optional extension in MVP 0.3." });
+      }
     }
     const loaded = await this.json("bridge/agent-manifest.json");
     const bridgeModule = await this.source.read("bridge/bridge-actions.js");
@@ -387,7 +394,7 @@ export class Auditor {
         f.push({ level: module ? "fail" : "pass", text: module ? `bridge manifest loads ${module}, which is missing` : "bridge shares no actions and loads no site code" });
       }
     }
-    this.record("C05", "Action bridge integrity", f);
+    this.record("C05", "Reference action-bridge profile", f);
   }
 
   // C06 -------------------------------------------------------------------------------
@@ -655,17 +662,27 @@ export class Auditor {
       f.push({ level: "fail", text: "No front agent to check." });
       return this.record("C11", "sly_data privacy boundary", f);
     }
-    const allow = front.allow || {};
-    const downstream = (allow.to_downstream && allow.to_downstream.sly_data) || allow.sly_data || [];
-    const upstream = new Set((allow.to_upstream && allow.to_upstream.sly_data) || []);
-    const callsPartner = (front.tools || []).some(ref => typeof ref === "string" && /^https?:\/\//.test(ref));
-    if (Array.isArray(downstream) && downstream.includes("*")) {
-      f.push({ level: "fail", text: "allow.to_downstream passes every sly_data field to partner networks." });
-    } else if (Array.isArray(downstream) && downstream.length && callsPartner) {
-      f.push({ level: "warn", text: `allow.to_downstream sends ${downstream.join(", ")} to partner networks. Make sure that is intended.` });
-    } else {
-      f.push({ level: "pass", text: callsPartner ? "No private context (sly_data) is sent to partner networks." : "No private context is sent downstream." });
+    // Every agent, not only the front agent: the runtime filters what a partner receives by
+    // the rules of the agent that makes the call, and any specialist can make one.
+    const agents = (Array.isArray(config.tools) ? config.tools : []).filter(agent => agent && typeof agent === "object");
+    const names = new Set(agents.map(agent => agent.name));
+    let callsPartner = false;
+    for (const agent of agents) {
+      const who = agent === front ? `front agent ${agent.name}` : `specialist ${agent.name}`;
+      const peers = (Array.isArray(agent.tools) ? agent.tools : []).filter(ref => Auditor.leavesNetwork(ref, names)).map(ref => (typeof ref === "string" ? ref : ref.url));
+      callsPartner = callsPartner || peers.length > 0;
+      const sent = Auditor.slyRule(Auditor.downstreamRule(agent));
+      if (sent.all) {
+        f.push({ level: "fail", text: `${who}: allow.to_downstream is a wildcard (true or "*"), so every sly_data field may go to partner networks.` });
+      } else if (sent.fields.length && peers.length) {
+        f.push({ level: "warn", text: `${who}: allow.to_downstream sends ${sent.fields.join(", ")} to ${peers.join(", ")}. Make sure that is intended.` });
+      }
     }
+    if (!f.length) {
+      f.push({ level: "pass", text: callsPartner ? `No agent sends private context (sly_data) to a partner network (${agents.length} entries checked).` : `No private context is sent downstream (${agents.length} entries checked).` });
+    }
+    const upstreamRule = front.allow?.to_upstream?.sly_data;
+    const upstream = Auditor.slyRule(upstreamRule);
     const m = this.facts.manifest;
     const writes = new Set();
     const rel = m && m.actions && m.actions.module ? m.actions.module.replace(/^\.\//, "") : null;
@@ -678,7 +695,8 @@ export class Auditor {
       }
     }
     for (const key of writes) {
-      f.push({ level: upstream.has(key) ? "pass" : "warn", text: `${key}: written by a site action and ${upstream.has(key) ? "shown only to the visitor (allow.to_upstream)" : "never shown, because allow.to_upstream does not list it"}` });
+      const shown = upstreamRule === true || upstream.fields.includes(key);
+      f.push({ level: shown ? "pass" : "warn", text: `${key}: written by a site action and ${shown ? "shown only to the visitor (allow.to_upstream)" : "never shown, because allow.to_upstream does not list it"}` });
     }
     if (!writes.size) {
       f.push({ level: "pass", text: "Site actions write no private context." });
@@ -817,6 +835,40 @@ export class Auditor {
       }
     }
     return defs;
+  }
+
+  // What an agent may send on. As in neuro-san, a plain allow.sly_data rule counts only
+  // when allow.to_downstream has no sly_data rule, even a null one.
+  static downstreamRule(agent) {
+    const down = agent.allow?.to_downstream;
+    return down && typeof down === "object" && Object.hasOwn(down, "sly_data") ? down.sly_data : agent.allow?.sly_data;
+  }
+
+  /**
+   * Read a sly_data allow rule in neuro-san's forms: a list of field names, a dict of field
+   * to true, false or a new name, or a boolean.
+   *
+   * :param rule: The rule.
+   * :return: {all, fields}; all for true or a "*", otherwise the fields let through.
+   */
+  static slyRule(rule) {
+    let fields = [];
+    if (Array.isArray(rule)) {
+      fields = rule.filter(key => typeof key === "string");
+    } else if (rule && typeof rule === "object") {
+      fields = Object.keys(rule).filter(key => rule[key] === true || typeof rule[key] === "string");
+    }
+    return { all: rule === true || rule === "*" || fields.includes("*"), fields };
+  }
+
+  // A tool reference that leaves the network: a peer or MCP URL, another network on this
+  // origin ("/name"), or a name the network does not define, which a visitor can link.
+  // website_* names are this page's own actions, listed or not.
+  static leavesNetwork(ref, names) {
+    if (typeof ref === "string") {
+      return /^https?:\/\//i.test(ref) || ref.startsWith("/") || (!names.has(ref) && !ref.startsWith("website_"));
+    }
+    return typeof ref?.url === "string";
   }
 
   static join(from, target) {

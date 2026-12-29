@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import test from "node:test";
 import { App, ClearanceDesk, ConfidentialVault } from "../site/app.js";
+import { CustomsEngine } from "../site/customs-engine.js";
+import { SandboxReplay } from "../site/sandbox-replay.js";
 import { CustomsSeal } from "../site/seal.js";
 import { registerActions } from "../site/site-actions.js";
 import { registerActions as registerBridge } from "../site/bridge/bridge-actions.js";
@@ -174,6 +176,74 @@ test("a sealed filing refuses cargo changes and attestations", async () => {
   assert.deepEqual(desk.getExportState(), before);
   assert.equal(desk.startNewFiling().ok, true);
   assert.equal(desk.getExportState().status, "draft");
+});
+
+/**
+ * Web Crypto whose key generation waits until released, so a test can act while the desk
+ * is between the visitor's confirmation and the signature.
+ */
+function heldKeyGeneration() {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const subtle = Object.fromEntries(["generateKey", "exportKey", "importKey", "sign", "verify"].map(name => [name, webcrypto.subtle[name].bind(webcrypto.subtle)]));
+  const generate = subtle.generateKey;
+  subtle.generateKey = async (...args) => {
+    await held;
+    return generate(...args);
+  };
+  return { subtle, release };
+}
+
+test("a change attempted while the first signing key is made cannot alter what is signed", async () => {
+  const { subtle, release } = heldKeyGeneration();
+  const desk = new ClearanceDesk({ clock: fixedClock, subtle });
+  const preview = readyToSeal(desk);
+  assert.equal(preview.incoterm, "CIF");
+  const ddpCents = CustomsEngine.compute({ ...desk.filing, incoterm: "DDP" }).totalPayableCents;
+  const version = desk.version;
+  const args = { expectedVersion: preview.version, expectedTotalPayableUsd: preview.totalPayableUsd, declarantName: "Nguyen Thi Lan" };
+  const pending = desk.sealCustomsFiling(args);
+  assert.equal(desk.sealing, true, "the key is still being made");
+  const busy = { ok: false, reason: "Filing is currently being sealed.", field: "status" };
+  assert.deepEqual(desk.addOrUpdateCargo({ incoterm: "DDP" }), busy);
+  assert.deepEqual(desk.attestDocument("invoice", false), busy);
+  assert.deepEqual(desk.updateVault({ taxId: "VN-OTHER-01" }), busy);
+  assert.deepEqual(desk.startNewFiling(), busy);
+  assert.deepEqual(desk.loadCorridor("tight-margin"), busy);
+  assert.equal((await desk.sealCustomsFiling(args)).reason, "Filing is currently being sealed.");
+  assert.deepEqual([desk.version, desk.filing.incoterm], [version, "CIF"]);
+  // Code that skips the guarded methods, or edits the caller's arguments, changes nothing
+  // that the seal already read.
+  desk.filing.incoterm = "DDP";
+  args.expectedTotalPayableUsd = ddpCents / 100;
+  release();
+  const receipt = await pending;
+  assert.equal(receipt.ok, true, receipt.reason);
+  const { manifest } = desk.sealed;
+  assert.equal(manifest.incoterm, "CIF");
+  assert.equal(manifest.totals.totalPayableCents, Math.round(preview.totalPayableUsd * 100));
+  assert.notEqual(manifest.totals.totalPayableCents, ddpCents);
+  assert.equal(receipt.totalPayable, preview.totalPayable);
+  assert.equal((await desk.verifySeal()).valid, true);
+  assert.equal(desk.sealing, false);
+});
+
+test("a filing version that moves while the seal is signed commits no seal", async () => {
+  const { subtle, release } = heldKeyGeneration();
+  const desk = new ClearanceDesk({ clock: fixedClock, subtle });
+  const preview = readyToSeal(desk);
+  const pending = desk.sealCustomsFiling({ expectedVersion: preview.version, expectedTotalPayableUsd: preview.totalPayableUsd, declarantName: "Nguyen Thi Lan" });
+  desk.changed(); // A change that got past the lock.
+  release();
+  const receipt = await pending;
+  assert.deepEqual([receipt.ok, receipt.field], [false, "expectedVersion"]);
+  assert.equal(desk.sealed, null);
+  assert.equal(desk.sealing, false);
+});
+
+test("the replay labels its document ticks as a demo operator sign-off", () => {
+  const step = SandboxReplay.SCRIPT.find(entry => entry.page);
+  assert.deepEqual([step.agent, step.tool], ["demo operator", "Demo operator sign-off (physical docs confirmed)"]);
 });
 
 test("add_or_update_cargo checks every line before changing any", () => {

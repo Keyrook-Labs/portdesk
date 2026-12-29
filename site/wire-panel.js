@@ -1,11 +1,14 @@
 // The Cross-Origin Wire panel. One button runs the two-origin handshake (wire.js), and the
 // panel shows the flow between the origins, each call's latency and status, the JSON that
-// went over the bridge's MessagePort and the sly_data boundary audit. The other button,
-// Test Leak Guard, attaches this filing's private values to a real call and shows what
-// sly-guard stripped before it was posted. DOM methods only.
+// went over the bridge's MessagePort and the sly_data boundary audit. The handshake's quote
+// attaches to the filing in one click. The other button, Test Leak Guard, attaches this
+// filing's private values to a real call and shows what sly-guard stripped before it was
+// posted. DOM methods only.
 import { App } from "./app.js";
+import { CustomsEngine } from "./customs-engine.js";
 import { DeskView, h, s } from "./desk-view.js";
 import { HarborQuoteClient } from "./harborquote-client.js";
+import { ClearanceJourney } from "./journey.js";
 import { sameOriginAsset } from "./runtime/action-transport.js";
 import { CrossOriginWire, LeakProbe, WireAudit } from "./wire.js";
 
@@ -44,7 +47,10 @@ export class WirePanel {
     // The audit export reports what this panel measured.
     DeskView.evidence = () => WirePanel.evidence();
     WirePanel.render();
-    App.page.subscribe(() => WirePanel.markStale());
+    App.page.subscribe(() => {
+      WirePanel.markStale();
+      WirePanel.syncQuote();
+    });
     const name = async () => {
       $("wire-peer").textContent = new URL(await HarborQuoteClient.base()).host;
     };
@@ -245,11 +251,11 @@ export class WirePanel {
       const problem = guard.unreachable || report.error;
       WirePanel.status(`Test Leak Guard · ${outcome} · ${problem || (probe.posted ? "clean quote_voyage posted to HarborQuote" : "nothing posted")} · captured ${guard.at} UTC`, tone);
     } else {
-      const times = report.exchanges.filter(exchange => exchange.latencyMs !== null);
-      WirePanel.status(report.error ? `${text}: ${report.error}` : `${text} · ${times.length} call${times.length === 1 ? "" : "s"} to HarborQuote · captured ${result.at} UTC`, tone);
+      WirePanel.status(WirePanel.summary(), tone);
     }
+    const banner = WirePanel.quoteBanner();
     const handshake = result
-      ? [...(result.report.exchanges.length ? [WirePanel.calls(result.report), WirePanel.exchange(result.report)] : []), WirePanel.audit(result)]
+      ? [...(banner ? [banner] : []), ...(result.report.exchanges.length ? [WirePanel.calls(result.report), WirePanel.exchange(result.report)] : []), WirePanel.audit(result)]
       : [];
     const leak = guard ? [WirePanel.leak(guard)] : [];
     body.replaceChildren(
@@ -259,6 +265,115 @@ export class WirePanel {
       ...(newest === "guard" ? [...leak, ...handshake] : [...handshake, ...leak]),
     );
     WirePanel.markStale();
+  }
+
+  /**
+   * The handshake's status line: the verdict, the calls and what became of the quote.
+   */
+  static summary() {
+    const { report, at } = WirePanel.result;
+    const [text] = WirePanel.verdict(report);
+    if (report.error) {
+      return `${text}: ${report.error}`;
+    }
+    const times = report.exchanges.filter(exchange => exchange.latencyMs !== null);
+    const quoted = { ready: " · quote ready to attach", attached: " · quote attached to Form PD-1" }[WirePanel.offer(WirePanel.result, App.page)?.state] || "";
+    return `${text} · ${times.length} call${times.length === 1 ? "" : "s"} to HarborQuote · captured ${at} UTC${quoted}`;
+  }
+
+  /**
+   * The freight quote a handshake brought back, and whether the filing can take it.
+   *
+   * :param result: WirePanel.result.
+   * :param desk: App.page.
+   * :return: null without a quote from a verified origin, otherwise {state: "ready",
+   *   "attached", "stale" or "sealed", token, quoteId, total, note}.
+   */
+  static offer(result, desk) {
+    const report = result?.report;
+    const voyage = report?.verified ? report.exchanges.find(exchange => exchange.name === "quote_voyage" && exchange.status === "ok") : null;
+    const token = voyage?.received?.value?.quoteToken;
+    const parsed = token ? CustomsEngine.parseQuoteToken(token) : null;
+    if (!parsed?.ok) {
+      return null;
+    }
+    const { quote } = parsed;
+    const offer = { token: quote.token, quoteId: quote.quoteId, total: CustomsEngine.usd(quote.totalCents) };
+    const attached = desk.filing.freightQuote?.token === quote.token;
+    // A sealed filing is settled; a draft must still match the cargo the quote priced.
+    const problems = desk.sealed ? [] : CustomsEngine.quoteProblems(quote, desk.filing.destination, CustomsEngine.profile(desk.filing.lines), desk.today().iso);
+    if (problems.length) {
+      return { ...offer, state: "stale", note: `${problems.join(" ")} Run the handshake again.` };
+    }
+    if (attached) {
+      return { ...offer, state: "attached", note: desk.publicQuote(desk.filing.freightQuote).provenance.label };
+    }
+    return desk.sealed
+      ? { ...offer, state: "sealed", note: "This filing is sealed with another quote." }
+      : { ...offer, state: "ready", note: `${quote.quoteId} · priced for this cargo. Attaching sends nothing.` };
+  }
+
+  /**
+   * The handshake's quote, with one click to attach it to the filing.
+   *
+   * :return: An element, or null when the run brought no quote.
+   */
+  static quoteBanner() {
+    const offer = WirePanel.offer(WirePanel.result, App.page);
+    if (!offer) {
+      return null;
+    }
+    let action = null;
+    if (offer.state === "ready") {
+      action = h("button", { type: "button", class: "button-crimson", id: "wire-attach", onclick: () => WirePanel.attach() }, "Attach Quote to Filing");
+    } else if (offer.state === "attached") {
+      const { steps, next } = ClearanceJourney.steps(App.page.getExportState());
+      const label = App.page.sealed ? "View the seal" : `Next: ${steps.find(step => step.id === next).title}`;
+      action = h("button", { type: "button", class: "button-outline", id: "wire-next", onclick: () => DeskView.goToStep(next) }, `${label} →`);
+    }
+    return h("div", { class: `wire-quote ${offer.state}`, id: "wire-quote" },
+      h("p", {},
+        h("strong", {}, offer.state === "attached" ? `Attached to Form PD-1 · ${offer.total} freight` : `HarborQuote quoted ${offer.total} freight`),
+        h("span", {}, offer.note)),
+      action);
+  }
+
+  /**
+   * Redraw the quote banner and status after the filing changed, leaving the run as it is.
+   */
+  static syncQuote() {
+    const banner = $("wire-quote");
+    if (!banner) {
+      return;
+    }
+    banner.replaceWith(WirePanel.quoteBanner());
+    if (WirePanel.latest === "handshake") {
+      WirePanel.status(WirePanel.summary(), WirePanel.verdict(WirePanel.result.report)[1]);
+    }
+  }
+
+  /**
+   * Attach the handshake's quote to the filing.
+   */
+  static attach() {
+    const desk = App.page;
+    const offer = WirePanel.offer(WirePanel.result, desk);
+    if (offer?.state !== "ready") {
+      return;
+    }
+    // Attaching the run's own quote changes nothing that was sent, so a current run stays so.
+    const current = [WirePanel.result, WirePanel.guard].filter(run => run?.version === desk.version);
+    const attached = desk.addOrUpdateCargo({ freightQuoteToken: offer.token, quoteSource: "wire" });
+    if (!attached.ok) {
+      WirePanel.status(attached.reason, "bad");
+      return;
+    }
+    for (const run of current) {
+      run.version = desk.version;
+    }
+    WirePanel.markStale();
+    $("freight-error").textContent = "";
+    $("wire-next")?.focus({ preventScroll: true });
   }
 
   /**

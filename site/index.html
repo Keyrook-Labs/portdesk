@@ -45,7 +45,7 @@
       <button type="button" id="open-auditor" class="nav-button">Spec Auditor</button>
     </nav>
     <aside class="replay-strip" aria-label="Recorded replay">
-      <p><strong>No API key at hand?</strong> Run the recorded replay: a deterministic sandbox that plays back the assistant's tool calls against this page's real operations and HarborQuote's real action bridge. You still answer the consent card and the seal dialog yourself.</p>
+      <p><strong>No API key at hand?</strong> The recorded replay runs no model: it plays back the assistant's tool calls on this page's real operations and HarborQuote's real action bridge. You answer the consent card and the seal dialog; a labelled demo operator sign-off ticks the documents. Zero-key live 2-origin check: <a href="#wire">Cross-Origin Wire</a>. Live BYOK Neuro SAN agent delegation, with a visitor consent card: <a href="#assistant">Ask PortDesk</a>.</p>
       <button type="button" id="replay-start-top" class="button-outline">Run the recorded replay</button>
     </aside>
     <section id="wire" class="wire sheet" aria-labelledby="wire-heading">
@@ -229,7 +229,7 @@
         </div>
         <aside class="replay card" id="replay" aria-labelledby="replay-heading">
           <header class="card-head"><h2 id="replay-heading">Recorded replay</h2><span class="via mono">deterministic sandbox</span></header>
-          <p class="fine">Plays back the tool calls of a recorded PortDesk session. No model runs; each call is executed live through the runtime's action registry and HarborQuote's bridge.</p>
+          <p class="fine">Plays back the tool calls of a recorded PortDesk session. No model runs; each call is executed live through the runtime's action registry and HarborQuote's bridge, and the documents get a labelled demo operator sign-off. For live agent delegation, ask the assistant beside this on your own key.</p>
           <ol id="replay-steps" class="replay-steps"></ol>
           <button type="button" id="replay-start" class="button-ink">Run the recorded replay</button>
         </aside>

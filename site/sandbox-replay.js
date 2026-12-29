@@ -4,7 +4,9 @@
 // the model gets), HarborQuote's quote through HarborQuote's real action bridge after the
 // consent card, and the seal through the same confirmation dialog the assistant gets.
 // Arguments that depend on earlier results (version, total, quote token) are taken from
-// those live results, as the model would take them.
+// those live results, as the model would take them. Only a person may mark documents as on
+// file, so the step that does it here is labelled as a demo operator's sign-off.
+// Live agent delegation, with a model, runs in the chat on the visitor's own key.
 import { App } from "./app.js";
 import { ActionRegistry } from "./runtime/actions.js";
 import { registerActions } from "./site-actions.js";
@@ -16,6 +18,7 @@ import { h, DeskView } from "./desk-view.js";
  */
 export class SandboxReplay {
   static DECLARANT = "Nguyen Thi Lan";
+  static SIGN_OFF = "Demo operator sign-off (physical docs confirmed)";
   static PAUSE_MS = 380;
   static running = false;
 
@@ -29,7 +32,7 @@ export class SandboxReplay {
     { agent: "portdesk_desk", tool: "harborquote", effect: "partner", partner: true },
     { agent: "harborquote_desk", tool: "quote_freight_shipment", effect: "read", remote: true },
     { agent: "portdesk_desk", tool: "add_or_update_cargo", effect: "write", args: memory => ({ freightQuoteToken: memory.quote.quoteToken }) },
-    { agent: "you, on the page", tool: "mark documents on file", effect: "page", page: true },
+    { agent: "demo operator", tool: SandboxReplay.SIGN_OFF, effect: "page", page: true },
     { agent: "customs_sealing_officer", tool: "preview_clearance_filing", effect: "read", args: () => ({}) },
     { agent: "customs_sealing_officer", tool: "seal_customs_filing", effect: "irreversible", args: memory => ({ expectedVersion: memory.preview.version, expectedTotalPayableUsd: memory.preview.totalPayableUsd, declarantName: SandboxReplay.DECLARANT }) },
     { agent: "you, on the page", tool: "verify signature", effect: "page", verify: true },
@@ -149,7 +152,11 @@ export class SandboxReplay {
     document.getElementById("replay-steps").replaceChildren();
     try {
       // The recording starts from a fresh draft, so every step gives the same result.
-      App.page.startNewFiling();
+      const fresh = App.page.startNewFiling();
+      if (!fresh.ok) {
+        document.getElementById("replay-steps").append(h("li", { class: "step failed" }, h("span", { class: "step-summary" }, fresh.reason)));
+        return;
+      }
       const { registry, scope } = await SandboxReplay.registry();
       const memory = {};
       for (const [index, step] of SandboxReplay.SCRIPT.entries()) {
@@ -181,7 +188,7 @@ export class SandboxReplay {
           for (const doc of docs) {
             App.page.attestDocument(doc.id, true);
           }
-          log.done("succeeded", `Replay ticked ${docs.length} document boxes for you, as the exporter would on the page. The assistant has no tool for this.`);
+          log.done("succeeded", `Simulated for this demo: the replay ticked ${docs.length} boxes where the exporter would first check the paper documents. In real use only a person can tick them; the assistant has no tool for it.`);
           continue;
         }
         if (step.verify) {
