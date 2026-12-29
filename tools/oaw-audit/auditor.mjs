@@ -686,9 +686,14 @@ export class Auditor {
     const upstream = Auditor.slyRule(upstreamRule);
     const m = this.facts.manifest;
     const writes = new Set();
-    const rel = m && m.actions && m.actions.module ? m.actions.module.replace(/^\.\//, "") : null;
-    const text = rel ? await this.source.read(rel) : null;
-    if (text) {
+    const actionModules = [
+      ...(m && m.actions && m.actions.module ? [m.actions.module] : []),
+      ...(m && m.actions && Array.isArray(m.actions.modules) ? m.actions.modules : []),
+    ];
+    for (const rawPath of new Set(actionModules)) {
+      const rel = String(rawPath).replace(/^\.\//, "");
+      const text = rel ? await this.source.read(rel) : null;
+      if (!text) continue;
       for (const match of text.matchAll(/slyData\s*:\s*\{[^}]*?writes\s*:\s*\[([^\]]*)\]/g)) {
         for (const key of match[1].matchAll(/["']([\w-]+)["']/g)) {
           writes.add(key[1]);
@@ -753,7 +758,7 @@ export class Auditor {
         return { level: "pass", text: `REST tool ${agent.name} stays on this site (${url}).` };
       }
       if (!token && !held.size) {
-        return { level: "info", text: `REST tool ${agent.name} calls ${url}, off this site. This network writes no sly_data, but a backend_token passed in by the page or a calling network would go to it.` };
+        return { level: "warn", text: `REST tool ${agent.name} calls ${url}, off this site. Even when this network writes no sly_data, the reference runtime forwards any page- or caller-supplied sly_data.backend_token as a Bearer header with no allow rule.` };
       }
       const holds = token ? "can hold backend_token in sly_data" : `writes sly_data (${[...held].join(", ")})`;
       return { level: "warn", text: `REST tool ${agent.name} calls ${url}, off this site, and this network ${holds}. The reference runtime sends sly_data.backend_token to every REST tool as a Bearer header, and no allow rule stops it. Keep the token out of this network, or move the tool to a network that never receives it.` };

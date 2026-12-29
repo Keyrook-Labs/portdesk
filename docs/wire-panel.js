@@ -229,8 +229,11 @@ export class WirePanel {
   }
 
   /**
-   * Attach the private values to a real quote_voyage call and show what crossed. No card:
-   * this is the attack test of the strip that runs before anything is posted.
+   * Attach the private values to a quote_voyage call and show what the guard strips.
+   * Respects visitor consent: if HarborQuote has not been approved in this session (or
+   * was declined), runs the guard locally without contacting HarborQuote (0 bytes sent)
+   * and preserves any open consent card or decline notice. Once approved, also sends the
+   * clean allowlisted call live to verify HarborQuote's response.
    */
   static async testGuard() {
     if (WirePanel.running) {
@@ -240,21 +243,21 @@ export class WirePanel {
     const mode = DeskView.currentMode(desk.getExportState());
     WirePanel.toggle(true);
     WirePanel.latest = "guard";
-    // The test posts to HarborQuote, so an open card or a declined notice no longer applies.
-    if (WirePanel.consent || WirePanel.declined) {
-      WirePanel.consent = null;
-      WirePanel.declined = null;
-      WirePanel.render();
-    }
+    const consented = Boolean(WirePanel.result && !WirePanel.declined && !WirePanel.consent);
     WirePanel.busy(true, "wire-guard");
     const version = desk.version;
     try {
-      // Without HarborQuote the test still shows what the guard would post.
+      // Without visitor approval (or without HarborQuote), prove the strip locally with 0 bytes sent.
       let unreachable = null;
-      const bridgeUrl = await WirePanel.bridgeUrl().catch(error => {
-        unreachable = `Could not reach HarborQuote: ${error.message}`;
-        return null;
-      });
+      const bridgeUrl = consented
+        ? await WirePanel.bridgeUrl().catch(error => {
+            unreachable = `Could not reach HarborQuote: ${error.message}`;
+            return null;
+          })
+        : null;
+      if (!consented) {
+        unreachable = "0 bytes sent to HarborQuote (local guard check — approve the live handshake first to also send the clean allowlisted call).";
+      }
       const probe = await LeakProbe.run({ desk, bridgeUrl, mode });
       WirePanel.guard = probe.ok ? { probe, unreachable, version, at: WirePanel.now() } : null;
       WirePanel.render();

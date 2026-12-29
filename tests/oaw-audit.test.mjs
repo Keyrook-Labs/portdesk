@@ -197,12 +197,31 @@ test("C11 flags an external REST tool in a network that writes sly_data or can h
   assert.equal((await restNetwork({ url: "//api.orders.example/v1", writes: ["backend_token"] })).status, "WARN");
   assert.equal((await restNetwork({ url: "{api}/orders", writes: ["backend_token"], commondefs: { replacement_strings: { api: "https://api.orders.example" } } })).status, "WARN");
 
-  // Isolated: the tool stays on the site, or the network never holds anything to send.
+  // Same-origin REST tools pass; any cross-origin REST tool warns even without local writes
+  // because a page- or caller-supplied sly_data.backend_token still leaves as a Bearer header.
   assert.equal((await restNetwork({ url: "/api/orders", writes: ["backend_token"] })).status, "PASS");
   assert.equal((await restNetwork({ url: "https://shop.example/api/orders", writes: ["backend_token"], base: "https://shop.example/" })).status, "PASS");
   const quiet = await restNetwork({ url: external });
-  assert.equal(quiet.status, "PASS");
-  assert.match(text(quiet), /info: .*a backend_token passed in by the page or a calling network would go to it/);
+  assert.equal(quiet.status, "WARN");
+  assert.match(text(quiet), /warn: .*page- or caller-supplied sly_data\.backend_token/);
+
+  // Additional actions.modules entries are scanned alongside actions.module.
+  const multiFiles = new Map([
+    ["extra-actions.js", 'export function reg(a){a.register({name:"login",slyData:{writes:["backend_token"]}});}'],
+  ]);
+  const multiAuditor = new Auditor({ kind: "folder", base: "/", read: async rel => multiFiles.get(rel) ?? null });
+  multiAuditor.facts.manifest = { actions: { module: "./site-actions.js", modules: ["./extra-actions.js"] } };
+  multiAuditor.facts.network = {
+    tools: [
+      { name: "front", tools: ["orders_api"] },
+      { name: "orders_api", toolbox: "requests_get", args: { url: external } },
+    ],
+  };
+  multiAuditor.facts.front = multiAuditor.facts.network.tools[0];
+  await multiAuditor.checkSlyData();
+  const multiC11 = multiAuditor.checks.find(c => c.id === "C11");
+  assert.equal(multiC11.status, "WARN");
+  assert.match(text(multiC11), /can hold backend_token/);
 });
 
 test("the reference runtime does send sly_data.backend_token to a REST tool, with no allow rule", async t => {

@@ -243,3 +243,15 @@ test("an open card follows the filing, and a stale approval sends nothing", asyn
   assert.equal(WirePanel.consent.version, App.page.version, "the card is redrawn and asks again");
   assert.match(panel.$("wire-status").textContent, /nothing was sent/);
 });
+
+test("Test Leak Guard sends 0 bytes when unapproved or declined and keeps consent state intact", async t => {
+  const panel = await mountPanel(t);
+  await panel.click("wire-run");
+  await panel.click("wire-decline");
+  await panel.click("wire-guard");
+  assert.deepEqual(counts(panel.spies), { connect: 0, request: 0, dispose: 0, fetch: 0 });
+  assert.deepEqual([panel.frames(), panel.bridge.received], [0, []]);
+  assert.ok(WirePanel.declined, "declined state is preserved");
+  assert.ok(WirePanel.guard?.probe?.safe, "local guard strip still verified");
+  assert.equal(WirePanel.guard?.probe?.posted, false, "nothing was posted over the bridge");
+});
