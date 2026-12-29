@@ -1,16 +1,18 @@
-// The Cross-Origin Wire panel. One button runs the two-origin handshake (wire.js), and the
-// panel shows the flow between the origins, each call's latency and status, the JSON that
-// went over the bridge's MessagePort and the sly_data boundary audit. The handshake's quote
-// attaches to the filing in one click. The other button, Test Leak Guard, attaches this
-// filing's private values to a real call and shows what sly-guard stripped before it was
-// posted. DOM methods only.
+// The Cross-Origin Wire panel. One button opens a consent card: the partner's origin, the
+// fields that will cross and the private sly_data fields that stay. Approve runs the
+// two-origin handshake (wire.js), and the panel shows the flow between the origins, each
+// call's latency and status, the JSON that went over the bridge's MessagePort and the
+// sly_data boundary audit. The handshake's quote attaches to the filing in one click.
+// Decline stops before HarborQuote is contacted. The other button, Test Leak Guard, is the
+// attack test: with no card, it attaches this filing's private values to a real call and
+// shows what sly-guard stripped before it was posted. DOM methods only.
 import { App } from "./app.js";
 import { CustomsEngine } from "./customs-engine.js";
 import { DeskView, h, s } from "./desk-view.js";
 import { HarborQuoteClient } from "./harborquote-client.js";
 import { ClearanceJourney } from "./journey.js";
 import { sameOriginAsset } from "./runtime/action-transport.js";
-import { CrossOriginWire, LeakProbe, WireAudit } from "./wire.js";
+import { ConsentGate, CrossOriginWire, LeakProbe, WireAudit } from "./wire.js";
 
 const $ = id => document.getElementById(id);
 
@@ -27,6 +29,10 @@ const BUTTONS = {
  */
 export class WirePanel {
   static running = false;
+  // The consent card waiting for the visitor's answer, from ConsentGate.card().
+  static consent = null;
+  // {peerOrigin, at} of a declined handshake, shown until the next run.
+  static declined = null;
   // {report, audit, ledger, crossed, version, at} of the last handshake.
   static result = null;
   // {probe, unreachable, version, at} of the last leak guard test.
@@ -41,7 +47,7 @@ export class WirePanel {
    * Wire the buttons and name the partner in the consent line.
    */
   static async mount() {
-    $("wire-run").addEventListener("click", () => WirePanel.run());
+    $("wire-run").addEventListener("click", () => WirePanel.ask());
     $("wire-guard").addEventListener("click", () => WirePanel.testGuard());
     $("wire-toggle").addEventListener("click", () => WirePanel.toggle($("wire-body").hidden));
     // The audit export reports what this panel measured.
@@ -50,13 +56,18 @@ export class WirePanel {
     App.page.subscribe(() => {
       WirePanel.markStale();
       WirePanel.syncQuote();
+      WirePanel.syncConsent();
     });
+    $("freight-mode").addEventListener("change", () => WirePanel.syncConsent());
     const name = async () => {
       $("wire-peer").textContent = new URL(await HarborQuoteClient.base()).host;
     };
     // HarborQuoteClient saves a changed partner address in its own listener, which may
     // run after this one, so read it back on the next task.
-    $("peer-base").addEventListener("change", () => setTimeout(() => name().catch(() => {}), 0));
+    $("peer-base").addEventListener("change", () => setTimeout(() => {
+      name().catch(() => {});
+      WirePanel.syncConsent();
+    }, 0));
     await name();
   }
 
@@ -72,10 +83,11 @@ export class WirePanel {
   }
 
   /**
+   * :param folder: HarborQuote's site folder; by default the one the page is set to.
    * :return: A promise of the address of HarborQuote's action bridge, from its manifest.
    */
-  static async bridgeUrl() {
-    const base = await HarborQuoteClient.base();
+  static async bridgeUrl(folder = null) {
+    const base = folder || await HarborQuoteClient.base();
     const response = await fetch(`${base}/agent-manifest.json`);
     if (!response.ok) {
       throw new Error(`HarborQuote's manifest answered ${response.status}.`);
@@ -93,28 +105,114 @@ export class WirePanel {
   }
 
   /**
-   * Run the handshake for the filing on screen and show what happened.
+   * The consent card for the filing on screen. Reads this site's own files only.
+   *
+   * :return: A promise of ConsentGate.card()'s result.
    */
-  static async run() {
+  static async card() {
+    const desk = App.page;
+    try {
+      const peerBase = await HarborQuoteClient.base();
+      return ConsentGate.card(desk, { peerBase, mode: DeskView.currentMode(desk.getExportState()) });
+    } catch (error) {
+      return { ok: false, reason: `HarborQuote's address could not be read. ${error.message}` };
+    }
+  }
+
+  /**
+   * Open the consent card. Nothing is sent until the visitor answers it.
+   */
+  static async ask() {
     if (WirePanel.running) {
       return;
     }
-    const desk = App.page;
-    const calls = CrossOriginWire.calls(desk, DeskView.currentMode(desk.getExportState()));
     WirePanel.toggle(true);
     WirePanel.latest = "handshake";
-    if (!calls.ok) {
-      WirePanel.result = null;
-      WirePanel.render();
-      WirePanel.status(`Nothing was sent: ${calls.reason}`, "bad");
+    WirePanel.declined = null;
+    const card = await WirePanel.card();
+    // Test Leak Guard may have started while the partner's address was read.
+    if (WirePanel.latest !== "handshake") {
       return;
     }
+    if (!card.ok) {
+      WirePanel.consent = null;
+      WirePanel.result = null;
+      WirePanel.render();
+      WirePanel.status(`Nothing was sent: ${card.reason}`, "bad");
+      return;
+    }
+    WirePanel.consent = card;
+    WirePanel.render();
+    WirePanel.showPanel();
+    $("wire-consent-heading").focus({ preventScroll: true });
+  }
+
+  /**
+   * Keep an open card showing what would be sent now: the filing, the mode and the partner
+   * address can change while it waits.
+   */
+  static async syncConsent() {
+    if (!WirePanel.consent) {
+      return;
+    }
+    const card = await WirePanel.card();
+    // The visitor may have answered while the partner's address was read.
+    if (!WirePanel.consent) {
+      return;
+    }
+    const focused = document.activeElement?.id;
+    WirePanel.consent = card.ok ? card : null;
+    WirePanel.render();
+    if (!card.ok) {
+      WirePanel.status(`Nothing was sent: ${card.reason}`, "bad");
+    } else if (focused?.startsWith("wire-")) {
+      $(focused)?.focus({ preventScroll: true });
+    }
+  }
+
+  /**
+   * Stop here: nothing has been looked up or opened, so nothing is sent.
+   */
+  static async decline() {
+    const card = WirePanel.consent;
+    if (!card) {
+      return;
+    }
+    WirePanel.consent = null;
+    const { peerOrigin } = await ConsentGate.answer(card, "decline");
+    WirePanel.declined = { peerOrigin, at: WirePanel.now() };
+    WirePanel.render();
+    $("wire-run").focus({ preventScroll: true });
+  }
+
+  /**
+   * Run the handshake the visitor approved and show what happened.
+   */
+  static async approve() {
+    const card = WirePanel.consent;
+    if (!card || WirePanel.running) {
+      return;
+    }
+    const desk = App.page;
+    // Consent covers what the card showed, so a changed filing asks again.
+    if (card.version !== desk.version) {
+      await WirePanel.syncConsent();
+      if (WirePanel.consent) {
+        WirePanel.status("The filing changed, so nothing was sent. Check the card again, then answer.", "warn");
+      }
+      return;
+    }
+    WirePanel.consent = null;
+    // The answered card stays up until the replies replace it.
+    $("wire-decline").disabled = true;
+    $("wire-approve").disabled = true;
+    $("wire-approve").textContent = "Approved · calling HarborQuote…";
     WirePanel.busy(true, "wire-run");
-    // The private values and the version, read at the moment the calls were built.
+    // The private values and the version the calls were built from.
     const ledger = WireAudit.ledger(desk);
     const version = desk.version;
     try {
-      const report = await CrossOriginWire.run({ bridgeUrl: await WirePanel.bridgeUrl(), calls: calls.calls });
+      const { report } = await ConsentGate.answer(card, "approve", { resolveBridge: WirePanel.bridgeUrl });
       const sent = report.frames.filter(frame => frame.direction === "sent").map(frame => frame.data);
       WirePanel.result = { report, ledger, audit: WireAudit.scan(sent, ledger), crossed: WireAudit.crossed(sent), version, at: WirePanel.now() };
       WirePanel.selected = report.exchanges[0]?.name || WirePanel.selected;
@@ -127,10 +225,12 @@ export class WirePanel {
       WirePanel.busy(false);
     }
     WirePanel.showPanel();
+    $("wire-run").focus({ preventScroll: true });
   }
 
   /**
-   * Attach the private values to a real quote_voyage call and show what crossed.
+   * Attach the private values to a real quote_voyage call and show what crossed. No card:
+   * this is the attack test of the strip that runs before anything is posted.
    */
   static async testGuard() {
     if (WirePanel.running) {
@@ -140,6 +240,12 @@ export class WirePanel {
     const mode = DeskView.currentMode(desk.getExportState());
     WirePanel.toggle(true);
     WirePanel.latest = "guard";
+    // The test posts to HarborQuote, so an open card or a declined notice no longer applies.
+    if (WirePanel.consent || WirePanel.declined) {
+      WirePanel.consent = null;
+      WirePanel.declined = null;
+      WirePanel.render();
+    }
     WirePanel.busy(true, "wire-guard");
     const version = desk.version;
     try {
@@ -236,16 +342,26 @@ export class WirePanel {
 
   static render() {
     const body = $("wire-body");
-    const { result, guard } = WirePanel;
+    const { result, guard, consent, declined } = WirePanel;
+    // An open card stands alone, so nothing below it reads as already sent.
+    if (consent) {
+      WirePanel.status("Waiting for your answer · nothing has been sent", "warn");
+      body.replaceChildren(WirePanel.consentCard(consent));
+      return;
+    }
     const newest = WirePanel.latest === "guard" && guard ? "guard" : result ? "handshake" : guard ? "guard" : null;
     if (!newest) {
-      WirePanel.status("", "");
-      body.replaceChildren(h("p", { class: "wire-empty" }, "Run the handshake to see both calls, the exact messages and the privacy audit, or Test Leak Guard to watch private values get stripped."));
+      WirePanel.status(declined ? `Handshake declined at ${declined.at} UTC · nothing sent` : "", declined ? "warn" : "");
+      body.replaceChildren(declined
+        ? WirePanel.declinedBanner(declined)
+        : h("p", { class: "wire-empty" }, "Run the handshake: a consent card comes first, then both calls, the exact messages and the privacy audit. Or Test Leak Guard to watch private values get stripped."));
       return;
     }
     const report = newest === "guard" ? guard.probe.report : result.report;
     const [text, tone] = newest === "guard" ? WirePanel.guardVerdict(guard) : WirePanel.verdict(report);
-    if (newest === "guard") {
+    if (declined) {
+      WirePanel.status(`Handshake declined at ${declined.at} UTC · nothing sent`, "warn");
+    } else if (newest === "guard") {
       const { probe } = guard;
       const outcome = WirePanel.leaked(probe) ? "LEAK DETECTED" : `${probe.privateFields.length} private fields stripped`;
       const problem = guard.unreachable || report.error;
@@ -259,12 +375,54 @@ export class WirePanel {
       : [];
     const leak = guard ? [WirePanel.leak(guard)] : [];
     body.replaceChildren(
+      ...(declined ? [WirePanel.declinedBanner(declined), h("p", { class: "wire-earlier" }, "Below: what an earlier run on this page sent, before you declined.")] : []),
       // A test that never reached HarborQuote has no second origin to draw.
       ...(report.peerOrigin ? [WirePanel.flow(report, text, tone)] : []),
       h("p", { class: "wire-stale", id: "wire-stale", hidden: true }, "The filing changed after this run. These are the messages sent then."),
       ...(newest === "guard" ? [...leak, ...handshake] : [...handshake, ...leak]),
     );
     WirePanel.markStale();
+  }
+
+  /**
+   * The consent card: who will be called, what crosses, what stays and the two answers.
+   *
+   * :param card: From ConsentGate.card().
+   */
+  static consentCard(card) {
+    const shipment = card.fields.filter(field => field.shipment);
+    const extra = card.fields.filter(field => !field.shipment);
+    const shown = value => (Array.isArray(value) ? value.join(", ") : String(value));
+    const column = (cls, title, sub, rows) => h("div", { class: `wire-col ${cls}` },
+      h("p", { class: "wire-col-title" }, h("strong", {}, title), h("span", {}, sub)),
+      h("table", { "aria-label": title }, h("tbody", {}, ...rows)));
+    const sent = field => h("tr", { class: field.shipment ? "" : "extra" },
+      h("th", { scope: "row", class: "mono" }, field.name),
+      h("td", { class: "mono" }, shown(field.value), field.only ? h("span", { class: "consent-only" }, ` · ${field.only.join(", ")} only`) : null));
+    return h("section", { class: "consent-card", id: "wire-consent-card", "aria-labelledby": "wire-consent-heading" },
+      h("p", { class: "form-no" }, "Visitor consent card · partner site"),
+      h("h3", { id: "wire-consent-heading", tabindex: "-1" }, `Call ${HarborQuoteClient.LABEL}?`),
+      h("p", { class: "consent-target" }, "Target origin ", h("code", { id: "wire-consent-origin" }, card.peerOrigin)),
+      h("p", { class: "consent-lead" }, `PortDesk will run ${card.calls.map(call => call.name).join(" and ")} through HarborQuote's action bridge, with no model and no API key. Nothing is sent until you approve.`),
+      h("div", { class: "consent-diff" },
+        column("crossed", `Will cross · ${shipment.length} public shipment fields`, extra.length ? `plus ${extra.length} booking fact${extra.length === 1 ? "" : "s"}` : "", [...shipment, ...extra].map(sent)),
+        column("locked", `Stays here · ${card.kept.length} private sly_data fields`, "never sent", card.kept.map(secret => h("tr", {},
+          h("th", { scope: "row", class: "mono" }, secret.key),
+          h("td", { class: "mono" }, secret.masked))))),
+      h("div", { class: "row consent-actions" },
+        h("button", { type: "button", class: "button-ink", id: "wire-approve", onclick: () => WirePanel.approve() }, "Approve & Call HarborQuote"),
+        h("button", { type: "button", class: "button-outline", id: "wire-decline", onclick: () => WirePanel.decline() }, "Decline — Send 0 Bytes")));
+  }
+
+  /**
+   * The proof shown after a decline.
+   *
+   * :param declined: {peerOrigin, at}.
+   */
+  static declinedBanner({ peerOrigin, at }) {
+    return h("section", { class: "consent-declined", "aria-labelledby": "wire-declined-heading" },
+      h("h3", { id: "wire-declined-heading", class: "consent-stamp" }, `CONSENT DECLINED · 0 bytes sent to ${peerOrigin} · bridge not contacted`),
+      h("p", {}, `You declined at ${at} UTC. PortDesk stopped before reading HarborQuote's manifest, so it opened no bridge frame or MessagePort and posted no message.`));
   }
 
   /**
@@ -278,7 +436,7 @@ export class WirePanel {
     }
     const times = report.exchanges.filter(exchange => exchange.latencyMs !== null);
     const quoted = { ready: " · quote ready to attach", attached: " · quote attached to Form PD-1" }[WirePanel.offer(WirePanel.result, App.page)?.state] || "";
-    return `${text} · ${times.length} call${times.length === 1 ? "" : "s"} to HarborQuote · captured ${at} UTC${quoted}`;
+    return `${text} · approved by you · ${times.length} call${times.length === 1 ? "" : "s"} to HarborQuote · captured ${at} UTC${quoted}`;
   }
 
   /**
@@ -347,7 +505,7 @@ export class WirePanel {
       return;
     }
     banner.replaceWith(WirePanel.quoteBanner());
-    if (WirePanel.latest === "handshake") {
+    if (WirePanel.latest === "handshake" && !WirePanel.declined) {
       WirePanel.status(WirePanel.summary(), WirePanel.verdict(WirePanel.result.report)[1]);
     }
   }

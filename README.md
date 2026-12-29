@@ -48,6 +48,32 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
 
+## New in v2.0
+
+- **Consent before the wire, with no API key.** **Run Live 2-Origin Handshake** opens a
+  visitor consent card. It names the partner's exact origin
+  (`https://harborquote-peer.pages.dev` on the hosted site), lists the six shipment fields
+  that will cross, adds the container type and HS codes the handshake also sends, and shows
+  the four private `sly_data` fields that stay. Nothing is sent until you answer.
+  - **Approve & Call HarborQuote** runs `quote_voyage` and `compare_incoterms` through the
+    live action bridge, shows every `postMessage` message and offers **Attach Quote to
+    Filing**.
+  - **Decline — Send 0 Bytes** stops before HarborQuote's manifest is read, so no bridge
+    frame or MessagePort is opened. The panel reads **CONSENT DECLINED · 0 bytes sent to
+    `<origin>` · bridge not contacted**.
+
+  The card follows the filing while it is open, and an approval covers only the values it
+  shows. `tests/wire-consent.test.mjs` clicks the panel's own buttons and checks that
+  declining makes zero `ActionBridgeClient` calls, requests or frames.
+- **Test Leak Guard still runs in one click.** It shows no card, because it attacks the
+  strip that runs before anything is posted.
+- **oaw-audit 0.3.2 checks REST tools (C11).** The reference runtime sends
+  `sly_data.backend_token` to every REST tool as a Bearer header, and no `allow` rule stops
+  it. C11 now warns when a REST tool on another origin sits in a network that writes
+  `sly_data` or can receive `backend_token`. PortDesk and HarborQuote have no REST tools.
+
+![The visitor consent card in PortDesk's Cross-Origin Wire: the target origin https://harborquote-peer.pages.dev, the six public shipment fields plus equipment and hsCodes that will cross, the four private sly_data fields that stay, masked, and the buttons Approve & Call HarborQuote and Decline — Send 0 Bytes](docs_dev/screenshot-wire.png)
+
 ## New in v1.9
 
 - **The seal signs what you confirmed.** The manifest, total and version are read before the
@@ -83,7 +109,7 @@ the visitor's own LLM key. Both sites are static files with no backend.
 - **No badge service.** `site/badges/` holds one SVG for each of the 36 results the 12
   checks can give, served by GitHub Pages. A badge records a result and can be pasted
   anywhere, so trust the link: it audits the site again, live.
-- **Live hosted peer in the wire capture.** The screenshot below was taken from the `docs/`
+- **Live hosted peer in the wire capture.** The wire screenshot is taken from the `docs/`
   build against `https://harborquote-peer.pages.dev`.
 
 ```md
@@ -117,8 +143,6 @@ the visitor's own LLM key. Both sites are static files with no backend.
 - **Simulate Tamper on the stamp.** The +$1 test now has a button under the crimson seal
   as well as in the Seal card.
 
-![PortDesk's Cross-Origin Wire after a handshake and Test Leak Guard, calling the live peer: the origins http://127.0.0.1:18504 and https://harborquote-peer.pages.dev, the stamp Blocked before wire, 4 private fields stripped, 0 private bytes crossed postMessage, the attempted arguments with exporterTaxId, marginFloorUsd, commitmentNonce and unitCostCents struck through, the allowlisted payload that was posted, and HarborQuote's $6,590.00 quote with the Attach Quote to Filing button](docs_dev/screenshot-wire.png)
-
 ## New in v1.6
 
 - **Cross-Origin Wire.** **Run Live 2-Origin Handshake** calls HarborQuote's action bridge
@@ -140,9 +164,9 @@ the visitor's own LLM key. Both sites are static files with no backend.
 
 ## The two desks
 
-| PortDesk (`http://localhost:8080/`) | HarborQuote (`http://localhost:8081/`) |
+| PortDesk (`docs/` build) | HarborQuote (`http://localhost:8081/`) |
 | --- | --- |
-| ![PortDesk with the publisher-attested pill, the recorded replay banner, the Cross-Origin Wire buttons, four export-lane presets, the four-step journey and the privacy card](docs_dev/screenshot-portdesk.png) | ![HarborQuote with the publisher-attested pill, voyage schedule strip, clickable ocean lanes and live quote card](docs_dev/screenshot-harborquote.png) |
+| ![PortDesk with the publisher-attested pill, the recorded replay banner, the Cross-Origin Wire naming harborquote-peer.pages.dev, four export-lane presets, the four-step journey and the privacy card](docs_dev/screenshot-portdesk.png) | ![HarborQuote with the publisher-attested pill, voyage schedule strip, clickable ocean lanes and live quote card](docs_dev/screenshot-harborquote.png) |
 
 After sealing, by hand or with the recorded replay, HarborQuote's quote is attached, the
 filing is signed with ECDSA P-256, and the seal is stamped on Form PD-1. **Verify
@@ -193,7 +217,8 @@ or `Below floor`). The private margin check returns its figures only in `sly_dat
 "Private to you" note and never puts them in a model prompt. The network allows them only
 `to_upstream`, with no `to_downstream` rule, so they never reach HarborQuote. oaw-audit
 check C11 reads every agent in a network: a wildcard downstream rule fails, and named
-fields that reach a partner warn.
+fields that reach a partner warn. It also warns about a REST tool on another origin that
+could receive `sly_data.backend_token`, which no `allow` rule covers.
 
 The Cross-Origin Wire sends HarborQuote two more public facts than a quote request, the
 container type and the HS codes, and audits what it sent. Whatever builds a call, the
@@ -221,7 +246,7 @@ addresses it is served from, and an ECDSA P-256 signature over the canonical JSO
 
 | Path | What it is |
 | --- | --- |
-| `site/` | PortDesk: page, actions, customs engine, seal and tamper test, Cross-Origin Wire (`wire.js`, `wire-panel.js`), leak guard (`sly-guard.js`), audit export (`clearance-audit.js`), network (`portdesk.hocon`), bridge |
+| `site/` | PortDesk: page, actions, customs engine, seal and tamper test, Cross-Origin Wire and its consent card (`wire.js`, `wire-panel.js`), leak guard (`sly-guard.js`), audit export (`clearance-audit.js`), network (`portdesk.hocon`), bridge |
 | `peer/` | HarborQuote: page, freight engine, quote actions, network (`harborquote.hocon`), bridge |
 | `site/runtime/`, `peer/runtime/` | Official browser runtime from the agentify-website skill, unmodified (C04 checks it) |
 | `tools/oaw-audit/` | The auditor (`auditor.mjs`), the badge and permalink module (`badge.mjs`) and the CLI |
@@ -229,7 +254,7 @@ addresses it is served from, and an ECDSA P-256 signature over the canonical JSO
 | `vendor/agentify-website/` | Official skill scripts: `build_network.mjs`, `serve_site.mjs`, templates |
 | `scripts/` | `serve.mjs`, `build-networks.mjs`, `build-pages.mjs`, `sign-attestations.mjs`, `verify-all.mjs` |
 | `site/attestation.js`, `peer/attestation.js` | The pill's in-browser check (identical files) |
-| `tests/` | 132 `node --test` tests |
+| `tests/` | 140 `node --test` tests |
 | `docs/` | GitHub Pages build output (`npm run build:pages`) |
 | `docs_dev/` | Screenshots, architecture diagram, demo script, Devpost text |
 
@@ -251,8 +276,8 @@ No API key? Select **Run the recorded replay** on PortDesk. It plays back a reco
 assistant session, with no model, against the page's real actions and HarborQuote's real
 bridge. You still answer the consent card and the seal dialog yourself, and a labelled demo
 operator sign-off ticks the documents. **Run Live 2-Origin Handshake** checks the two
-origins without a key. Live Neuro SAN agent delegation, with its consent card, runs in
-**Ask PortDesk** on your own key.
+origins without a key, after you approve its consent card. Live Neuro SAN agent delegation,
+with its consent card, runs in **Ask PortDesk** on your own key.
 
 ## Bring your own key (BYOK)
 
@@ -318,7 +343,7 @@ Both sites pass every check: `PASS · score 100/100 · 12 pass, 0 warn, 0 fail`.
 | C08 | Anti-patterns: demo mode, placeholders, hardcoded secrets and private keys (PEM or JWK) | PASS | PASS |
 | C09 | Partner links and consent-card labels | PASS | PASS |
 | C10 | Grounding rules and sample-query parity | PASS | PASS |
-| C11 | `sly_data` privacy boundary, every agent | PASS | PASS |
+| C11 | `sly_data` privacy boundary: every agent and REST tool | PASS | PASS |
 | C12 | Hosting headers (CORS, worker CSP, framing) | PASS | PASS |
 | | **Total** | **12/12** | **12/12** |
 
@@ -328,7 +353,7 @@ this machine. `npm run build:pages` replaces it with the hosted https URL.
 ## Verify
 
 ```sh
-npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 132 tests
+npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 140 tests
 npm test              # tests only, including every attestation's digests and signature
 npm run sign          # re-sign site/ and peer/ after editing an attested file
 npm run build:pages   # rebuild docs/ for GitHub Pages

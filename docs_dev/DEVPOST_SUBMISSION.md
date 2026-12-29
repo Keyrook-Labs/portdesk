@@ -50,7 +50,13 @@ leaking the exporter's data, and only if someone can check that it really works 
   freight card, in the seal dialog, in the signed manifest and in the audit export.
 - **Privacy.** The exporter's tax ID, wholesale costs and margin floor stay in `sly_data`.
   The visitor sees the private margin check. No model and no partner site does.
-- **Cross-Origin Wire.** One button, no LLM key: PortDesk calls `quote_voyage` and
+- **A consent card anyone can answer, with no API key.** **Run Live 2-Origin Handshake**
+  first shows the partner's exact origin, every field that will cross (six shipment fields,
+  plus container type and HS codes) and the four private `sly_data` fields that stay.
+  **Decline — Send 0 Bytes** stops before the partner's manifest is read: **CONSENT DECLINED
+  · 0 bytes sent to `https://harborquote-peer.pages.dev` · bridge not contacted**.
+  **Approve & Call HarborQuote** runs the live calls.
+- **Cross-Origin Wire.** After approval, PortDesk calls `quote_voyage` and
   `compare_incoterms` through HarborQuote's bridge and shows both origins, round-trip
   times, status and the messages sent and returned over `postMessage`. A `sly_data` audit
   sets what crossed (HS codes, container size, route corridor, gross weight, mode, cargo
@@ -63,7 +69,8 @@ leaking the exporter's data, and only if someone can check that it really works 
   rejects it and marks the differing digest characters. **Restore Valid Seal** verifies the
   original again.
 - **Leak guard you can attack.** Every message to HarborQuote's bridge is rebuilt from a
-  per-action allowlist just before `postMessage`. **Test Leak Guard** stuffs the tax ID,
+  per-action allowlist just before `postMessage`. **Test Leak Guard** runs in one click,
+  with no consent card, because it attacks that last step. It stuffs the tax ID,
   margin floor, commitment nonce and wholesale unit costs into a real `quote_voyage` call:
   **BLOCKED BEFORE WIRE · 4 private fields stripped**, the blocked keys struck through
   beside the posted payload, **0 private bytes crossed postMessage**, and HarborQuote still
@@ -78,7 +85,8 @@ leaking the exporter's data, and only if someone can check that it really works 
   0.3 reference runtime and action-bridge profile (the specification also allows other
   runtimes). It runs as a CLI and as a Spec Auditor drawer in PortDesk, with one-click
   chips that audit live sites on `pages.dev` and `github.io`. Its `sly_data` check reads
-  every agent in a network, not only the front agent. Both sites pass 12/12.
+  every agent in a network, not only the front agent, and (new in 0.3.2) warns when a REST
+  tool on another origin could receive `sly_data.backend_token`. Both sites pass 12/12.
 - **Shareable audits and compliance badges.** `?audit=<address>` opens PortDesk's Spec
   Auditor and runs the 12 checks on that site from a single link (`https://`, or `http://`
   on this machine; `javascript:`, `data:` and other addresses are refused). Each result has
@@ -112,10 +120,13 @@ Each site's `attestation.json` (`agentify-dom/attestation/v1`) lists the SHA-256
 manifest, network, discovery files, site actions, the bridge and every module the bridge
 runs, signed with a publisher key that never leaves the build machine. `npm run verify`
 runs the official builder check (0 errors, 0 warnings), oaw-audit `--strict` on both sites
-and their Pages builds, and 132 tests, including every attestation's digests and signature.
+and their Pages builds, and 140 tests, including every attestation's digests and signature.
 
-The Cross-Origin Wire uses the runtime's own `ActionBridgeClient` and records what passes
-through its `MessagePort`, so the panel shows the messages the bridge actually got. The
+The handshake reaches the bridge only through `ConsentGate`, which returns before
+any lookup unless the answer is "approve". The tests click the panel's own buttons and
+count zero `ActionBridgeClient` calls, requests and frames on decline. The wire then uses
+the runtime's own `ActionBridgeClient` and records what passes through its `MessagePort`,
+so the panel shows the messages the bridge actually got. The
 leak guard wraps that client's `request` method, so it covers the page's buttons, the
 replay and the assistant's partner calls while the official runtime files stay unmodified.
 Its tests run the same guard against HarborQuote's real bridge actions.
@@ -137,7 +148,8 @@ Its tests run the same guard against HarborQuote's real bridge actions.
 ## Accomplishments
 
 - Two sites that call each other with consent, through a bridge that shares reads only.
-- A privacy claim a judge can check in one click: every message to the partner, on screen.
+- A consent a judge can refuse, with no API key: decline, and nothing reaches the partner.
+- A privacy claim a judge can check: every message to the partner, on screen.
 - A leak attempt a judge can run in one click, blocked before anything is posted.
 - Publisher attestation on both sites, checked in the browser and by BeaconGrid from
   another origin.
@@ -151,6 +163,9 @@ Its tests run the same guard against HarborQuote's real bridge actions.
 Conformance is easier to keep than to claim. Turning profile rules such as callerOrigins
 scope, consent labels and the sly_data boundary into checks that fail `npm run verify`
 made them part of every change instead of a final review.
+
+An `allow` block does not cover every exit. The reference runtime's REST tool sends
+`sly_data.backend_token` with no allow rule, so oaw-audit now checks for it.
 
 ## What's next
 
@@ -176,7 +191,7 @@ OpenAI, Anthropic, GitHub Pages.
 
 **oaw-audit — Open Agentic Web MVP 0.3 Reference-Profile & Privacy-Boundary Auditor (MIT, zero dependencies)**
 
-oaw-audit checks any Open Agentic Website (local folder or live CORS-enabled URL) and reports PASS, WARN or FAIL with a score out of 100. It validates against the Open Agentic Web MVP 0.3 reference runtime and action-bridge profile. The specification also allows other runtimes, so C04 and C05 report whether a site matches the reference, not whether a custom runtime is permitted. Its 12 checks cover the agent manifest (C01), the resolved network file (C02), `.well-known` discovery and `agent-mcp.json` parity (C03), a match with the reference runtime (C04), the reference action-bridge profile (C05), callerOrigins scope on shared actions (C06), guards on irreversible actions (C07), demo modes, placeholders, hardcoded secrets and private keys, PEM or JWK (C08), partner links and consent labels (C09), grounding rules and sample-query parity (C10), the sly_data privacy boundary of every agent (C11) and hosting headers (C12).
+oaw-audit checks any Open Agentic Website (local folder or live CORS-enabled URL) and reports PASS, WARN or FAIL with a score out of 100. It validates against the Open Agentic Web MVP 0.3 reference runtime and action-bridge profile. The specification also allows other runtimes, so C04 and C05 report whether a site matches the reference, not whether a custom runtime is permitted. Its 12 checks cover the agent manifest (C01), the resolved network file (C02), `.well-known` discovery and `agent-mcp.json` parity (C03), a match with the reference runtime (C04), the reference action-bridge profile (C05), callerOrigins scope on shared actions (C06), guards on irreversible actions (C07), demo modes, placeholders, hardcoded secrets and private keys, PEM or JWK (C08), partner links and consent labels (C09), grounding rules and sample-query parity (C10), the sly_data privacy boundary of every agent (C11) and hosting headers (C12). Since version 0.3.2, C11 also warns when a REST tool on another origin sits in a network that writes `sly_data` or can receive `backend_token`, because the reference runtime sends `sly_data.backend_token` to REST tools with no `allow` rule.
 
 CLI usage (Node.js 22+, zero dependencies):
 ```sh

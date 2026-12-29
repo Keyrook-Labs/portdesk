@@ -688,7 +688,7 @@ export class DeskView {
     if (request.ok) {
       const bytes = new TextEncoder().encode(JSON.stringify(request.args)).length;
       $("fw-shared").replaceChildren(...Object.entries(request.args).flatMap(([key, value]) => [h("dt", {}, key), h("dd", {}, String(value))]));
-      $("fw-shared-foot").textContent = `${Object.keys(request.args).length} fields, ${bytes} bytes of JSON. ${state.freightQuote?.provenance.status === "bridge-verified" ? "Sent to HarborQuote at your request." : "Sent only when you ask for a quote."} The Cross-Origin Wire also sends the container type and HS codes.`;
+      $("fw-shared-foot").textContent = `${Object.keys(request.args).length} fields, ${bytes} bytes of JSON. ${state.freightQuote?.provenance.status === "bridge-verified" ? "Sent to HarborQuote at your request." : "Sent only when you ask for a quote."} The Cross-Origin Wire, once you approve its consent card, also sends the container type and HS codes.`;
     } else {
       $("fw-shared").replaceChildren();
       $("fw-shared-foot").textContent = request.reason;

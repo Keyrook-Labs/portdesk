@@ -8,11 +8,12 @@
 // It checks what a calling site and a careful reviewer would check: the manifest and
 // network file, the discovery files, the runtime, the action bridge, the
 // callerOrigins each shared action uses, the guards on irreversible actions, leftovers
-// and secrets, partner links and consent labels, grounding, the sly_data boundary and the
-// hosting headers. Each check is PASS, WARN or FAIL with the reasons.
+// and secrets, partner links and consent labels, grounding, the sly_data boundary (partner
+// rules and REST tools) and the hosting headers. Each check is PASS, WARN or FAIL with the
+// reasons.
 import { RUNTIME_FINGERPRINT } from "./runtime-fingerprint.mjs";
 
-export const AUDITOR_VERSION = "0.3.1";
+export const AUDITOR_VERSION = "0.3.2";
 
 /**
  * Reads a site over HTTP(S). Works in Node and, for CORS-enabled sites, in a browser.
@@ -701,12 +702,62 @@ export class Auditor {
     if (!writes.size) {
       f.push({ level: "pass", text: "Site actions write no private context." });
     }
+    f.push(...this.restTools(agents, writes));
     for (const def of this.facts.shared || []) {
       if (def.effect === "read" && def.callerOrigins && def.callerOrigins.includes("*") && /slyData/.test(def.chunk || "")) {
         f.push({ level: "warn", text: `${def.name}: a read shared with "*" also handles sly_data.` });
       }
     }
     this.record("C11", "sly_data privacy boundary", f);
+  }
+
+  /**
+   * The REST tools of a network. The reference runtime (runtime/runner.js, dispatchRest)
+   * sends sly_data.backend_token to a REST tool's URL as a Bearer header. No allow rule
+   * filters it, so only a network that never holds the token keeps it from the tool.
+   *
+   * :param agents: The network's entries.
+   * :param writes: The sly_data keys that site actions write.
+   * :return: C11 findings.
+   */
+  restTools(agents, writes) {
+    // As the runtime classifies them: a toolbox entry with a URL, and no coded class.
+    const tools = agents.filter(agent => !agent.class && agent.toolbox && typeof agent.args?.url === "string" && agent.args.url);
+    if (!tools.length) {
+      return [{ level: "pass", text: "No REST tools: nothing in this network sends sly_data.backend_token over HTTP." }];
+    }
+    // Everything else that can put a field into this network's sly_data: what a partner may
+    // send back, and what a coded tool declares it returns.
+    const held = new Set(writes);
+    let anyField = false;
+    for (const agent of agents) {
+      const rule = agent.allow?.from_downstream?.sly_data;
+      anyField = anyField || Auditor.slyRule(rule).all;
+      for (const key of [...Auditor.writtenBy(rule), ...Object.keys(agent.function?.sly_data_output_schema?.properties || {})]) {
+        held.add(key);
+      }
+    }
+    const token = anyField || held.has("backend_token");
+    const { replacement_strings: strings = {}, replacement_values: values = {} } = this.facts.network.commondefs || {};
+    // A folder has no address, so any absolute URL leaves it.
+    const site = new URL(this.source.kind === "url" ? this.source.base : "https://site.invalid/");
+    return tools.map(agent => {
+      const url = Object.hasOwn(values, agent.args.url) ? String(values[agent.args.url]) : agent.args.url.replace(/\{(\w+)\}/g, (all, key) => (Object.hasOwn(strings, key) ? strings[key] : all));
+      let external = true;
+      try {
+        external = new URL(url, site).origin !== site.origin;
+      } catch (error) {
+        // An address that cannot be read is treated as another site's.
+      }
+      if (!external) {
+        return { level: "pass", text: `REST tool ${agent.name} stays on this site (${url}).` };
+      }
+      if (!token && !held.size) {
+        return { level: "info", text: `REST tool ${agent.name} calls ${url}, off this site. This network writes no sly_data, but a backend_token passed in by the page or a calling network would go to it.` };
+      }
+      const holds = token ? "can hold backend_token in sly_data" : `writes sly_data (${[...held].join(", ")})`;
+      return { level: "warn", text: `REST tool ${agent.name} calls ${url}, off this site, and this network ${holds}. The reference runtime sends sly_data.backend_token to every REST tool as a Bearer header, and no allow rule stops it. Keep the token out of this network, or move the tool to a network that never receives it.` };
+    });
   }
 
   // C12 -------------------------------------------------------------------------------
@@ -859,6 +910,14 @@ export class Auditor {
       fields = Object.keys(rule).filter(key => rule[key] === true || typeof rule[key] === "string");
     }
     return { all: rule === true || rule === "*" || fields.includes("*"), fields };
+  }
+
+  // The sly_data names a from_downstream rule writes. A dict may rename a partner's field.
+  static writtenBy(rule) {
+    if (rule && typeof rule === "object" && !Array.isArray(rule)) {
+      return Object.entries(rule).flatMap(([key, target]) => (typeof target === "string" ? [target] : target === true ? [key] : []));
+    }
+    return Auditor.slyRule(rule).fields;
   }
 
   // A tool reference that leaves the network: a peer or MCP URL, another network on this

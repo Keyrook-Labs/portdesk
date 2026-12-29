@@ -22,7 +22,7 @@ const count = value => (Number.isFinite(value) ? value.toLocaleString("en-US") :
  * Builds the report.
  */
 export class ClearanceAudit {
-  static VERSION = "1.9";
+  static VERSION = "2.0";
 
   static PUBLISHER_STATES = {
     verified: "verified in this browser: signature, files and origin",

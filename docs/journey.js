@@ -40,7 +40,7 @@ export class ClearanceJourney {
     };
 
     const bridged = quote?.provenance.status === "bridge-verified";
-    let quoteHint = "Press Request quote (a consent card asks you first), or run the Cross-Origin Wire handshake and attach its quote.";
+    let quoteHint = "Press Request quote, or run the Cross-Origin Wire handshake and attach its quote. A consent card asks you first.";
     if (quoteDone && bridged) {
       quoteHint = "HarborQuote's bridge sent this quote in this session, and it fits the cargo.";
     } else if (quoteDone) {

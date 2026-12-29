@@ -9,6 +9,8 @@ import { pathToFileURL } from "node:url";
 import test from "node:test";
 import { Auditor, UrlSource, toMarkdown } from "../tools/oaw-audit/auditor.mjs";
 import { DirSource, main } from "../tools/oaw-audit/cli.mjs";
+import { dispatchToolCall } from "../site/runtime/runner.js";
+import { TraceBus } from "../site/runtime/trace.js";
 import { ROOT } from "./helpers.mjs";
 
 async function auditDir(folder, exec = true) {
@@ -139,6 +141,81 @@ test("C11 inspects every agent: a specialist that forwards sly_data to a peer do
   assert.equal((await twoAgents({ tools: ["website_read"], allow: { to_downstream: { sly_data: ["session"] } } })).status, "PASS");
   // An upstream rule that is not a list is read, not iterated.
   assert.equal((await twoAgents({}, { allow: { to_upstream: { sly_data: true } } })).status, "PASS");
+});
+
+/**
+ * Audit C11 on a network with one REST tool, held in memory: the front agent lists the
+ * tool, and a site action writes the given sly_data keys, which the network shows to the
+ * visitor. So only the REST tool can make C11 warn.
+ *
+ * :param options: {url: the tool's args.url, writes: the keys the site action writes,
+ *   front: extra members of the front agent, commondefs, base: audit as a site served at
+ *   this address instead of a folder}.
+ * :return: A promise of the C11 check.
+ */
+async function restNetwork({ url, writes = [], front = {}, commondefs = {}, base = null }) {
+  const files = {
+    "agent-manifest.json": JSON.stringify({ networks: [{ name: "shop", front_man: "clerk", hocon: "./shop.network.json" }], actions: { module: "./site-actions.js" } }),
+    "shop.network.json": JSON.stringify({ commondefs, tools: [
+      { name: "clerk", tools: ["orders_api"], ...front, allow: { to_upstream: { sly_data: writes }, ...front.allow } },
+      { name: "orders_api", toolbox: "requests_get", args: { url } },
+    ] }),
+    "site-actions.js": `export function registerActions(actions) {
+  actions.register({ name: "sign_in", description: "Sign in.", effect: "write", slyData: { writes: ${JSON.stringify(writes)} }, execute: () => ({ ok: true }) });
+}
+`,
+  };
+  const read = async rel => (Object.hasOwn(files, rel) ? files[rel] : null);
+  const where = base ? { kind: "url", base, headers: new Map() } : { kind: "dir" };
+  const report = await Auditor.audit({ ...where, label: "rest fixture", read, bytes: async () => null, list: async () => null });
+  assert.equal(report.version, "0.3.2");
+  return report.checks.find(check => check.id === "C11");
+}
+
+test("C11 flags an external REST tool in a network that writes sly_data or can hold backend_token", async () => {
+  const external = "https://api.orders.example/v1/orders";
+  const text = check => check.findings.map(finding => `${finding.level}: ${finding.text}`).join("\n");
+
+  // The site keeps a sign-in token in sly_data, so the runtime will send it off the site.
+  const token = await restNetwork({ url: external, writes: ["backend_token"] });
+  assert.equal(token.status, "WARN");
+  assert.match(text(token), /warn: REST tool orders_api calls https:\/\/api\.orders\.example\/v1\/orders, off this site, and this network can hold backend_token in sly_data\. The reference runtime sends sly_data\.backend_token to every REST tool/);
+
+  // Any other private write beside an external REST tool is flagged too.
+  const other = await restNetwork({ url: external, writes: ["private_margin_check"] });
+  assert.equal(other.status, "WARN");
+  assert.match(text(other), /writes sly_data \(private_margin_check\)/);
+
+  // So is a token a partner can hand back, renamed or with every field accepted.
+  for (const rule of [{ session: "backend_token" }, ["backend_token"], true]) {
+    const accepted = await restNetwork({ url: external, front: { allow: { from_downstream: { sly_data: rule } } } });
+    assert.equal(accepted.status, "WARN", JSON.stringify(rule));
+    assert.match(text(accepted), /can hold backend_token/, JSON.stringify(rule));
+  }
+
+  // Protocol-relative and templated addresses are read as the runtime reads them.
+  assert.equal((await restNetwork({ url: "//api.orders.example/v1", writes: ["backend_token"] })).status, "WARN");
+  assert.equal((await restNetwork({ url: "{api}/orders", writes: ["backend_token"], commondefs: { replacement_strings: { api: "https://api.orders.example" } } })).status, "WARN");
+
+  // Isolated: the tool stays on the site, or the network never holds anything to send.
+  assert.equal((await restNetwork({ url: "/api/orders", writes: ["backend_token"] })).status, "PASS");
+  assert.equal((await restNetwork({ url: "https://shop.example/api/orders", writes: ["backend_token"], base: "https://shop.example/" })).status, "PASS");
+  const quiet = await restNetwork({ url: external });
+  assert.equal(quiet.status, "PASS");
+  assert.match(text(quiet), /info: .*a backend_token passed in by the page or a calling network would go to it/);
+});
+
+test("the reference runtime does send sly_data.backend_token to a REST tool, with no allow rule", async t => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push({ url, headers: options.headers });
+    return new Response("[]");
+  });
+  const ctx = { trace: new TraceBus(), slyData: { backend_token: "t0k", private_margin_check: "warn" }, displayOrigin: "shop.example" };
+  const spec = { name: "orders_api", toolbox: "requests_get", args: { url: "https://api.orders.example/v1/orders" } };
+  await dispatchToolCall(ctx, { kind: "toolbox", ref: "orders_api", spec }, {}, null, []);
+  // Only the token goes, and no allow block was needed: this is what C11 warns about.
+  assert.deepEqual(calls, [{ url: spec.args.url, headers: { Authorization: "Bearer t0k" } }]);
 });
 
 test("discovery files out of step with the manifest fail C03", async () => {

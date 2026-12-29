@@ -1,9 +1,10 @@
 // The Cross-Origin Wire: PortDesk calls two of HarborQuote's shared reads through
 // HarborQuote's action bridge, with no model and no API key, and keeps a copy of every
-// message on the bridge's MessagePort. The runtime's own ActionBridgeClient does the
-// talking, through sly-guard.js; this module only taps its port. WireAudit then searches
-// everything sent for the private ledger, and LeakProbe attacks the guard with the filing's
-// own private values. No DOM here, so the Node tests run the same code.
+// message on the bridge's MessagePort. ConsentGate asks the visitor first: only "approve"
+// looks up or opens the bridge. The runtime's own ActionBridgeClient does the talking,
+// through sly-guard.js; this module only taps its port. WireAudit then searches everything
+// sent for the private ledger, and LeakProbe attacks the guard with the filing's own
+// private values. No DOM here, so the Node tests run the same code.
 import { ActionBridgeClient } from "./runtime/action-transport.js";
 import { CustomsData } from "./customs-data.js";
 import { CustomsEngine } from "./customs-engine.js";
@@ -134,6 +135,75 @@ export class CrossOriginWire {
     exchange.sent = frames.find(frame => frame.direction === "sent")?.data ?? null;
     exchange.received = frames.find(frame => frame.direction === "received")?.data ?? null;
     return exchange;
+  }
+}
+
+/**
+ * The visitor's consent for the handshake. The card lists the partner's origin, every
+ * argument the two calls would carry and the private sly_data fields that stay. Nothing is
+ * looked up, framed or posted until the answer is "approve".
+ */
+export class ConsentGate {
+  // The shipment facts every quote request carries. The card lists any other argument of
+  // the calls apart from these, so none is left out.
+  static SHIPMENT = Object.freeze(["originPort", "destinationPort", "mode", "cargoClass", "grossKg", "volumeM3"]);
+
+  /**
+   * What the visitor is asked to approve. Reads the filing on this page; contacts nobody.
+   *
+   * :param desk: App.page.
+   * :param options: {peerBase: HarborQuote's site folder, mode}.
+   * :return: {ok: true, peerBase, peerOrigin, version, calls, fields: [{name, value,
+   *   shipment, only}], kept: [{key, masked}]} or a refusal; only names the calls that
+   *   carry a field when not all of them do.
+   */
+  static card(desk, { peerBase, mode = "OCEAN" }) {
+    const built = CrossOriginWire.calls(desk, mode);
+    if (!built.ok) {
+      return built;
+    }
+    const names = [...new Set(built.calls.flatMap(call => Object.keys(call.args)))];
+    return {
+      ok: true,
+      peerBase,
+      peerOrigin: new URL(peerBase).origin,
+      version: desk.version,
+      calls: built.calls,
+      fields: names.map(name => {
+        const carrying = built.calls.filter(call => Object.hasOwn(call.args, name));
+        return {
+          name,
+          value: carrying[0].args[name],
+          shipment: ConsentGate.SHIPMENT.includes(name),
+          only: carrying.length < built.calls.length ? carrying.map(call => call.name) : null,
+        };
+      }),
+      kept: WireAudit.ledger(desk).map(({ key, masked }) => ({ key, masked })),
+    };
+  }
+
+  /**
+   * Run the handshake the visitor approved, or nothing at all.
+   *
+   * :param card: From card().
+   * :param decision: "approve"; any other answer declines.
+   * :param options: {resolveBridge: peerBase → a promise of the bridge's URL, and the
+   *   CrossOriginWire.run options}.
+   * :return: A promise of {approved: false, peerOrigin, messages: 0, bytes: 0} or
+   *   {approved: true, peerOrigin, report}.
+   * :raises Error: When the bridge cannot be looked up or is not on the approved origin.
+   */
+  static async answer(card, decision, { resolveBridge, ...options } = {}) {
+    if (decision !== "approve") {
+      return { approved: false, peerOrigin: card.peerOrigin, messages: 0, bytes: 0 };
+    }
+    const bridgeUrl = await resolveBridge(card.peerBase);
+    const { origin } = new URL(bridgeUrl);
+    if (origin !== card.peerOrigin) {
+      throw new Error(`The bridge is on ${origin}, not the ${card.peerOrigin} you approved, so nothing was sent.`);
+    }
+    const report = await CrossOriginWire.run({ ...options, bridgeUrl, calls: card.calls });
+    return { approved: true, peerOrigin: card.peerOrigin, report };
   }
 }
 
