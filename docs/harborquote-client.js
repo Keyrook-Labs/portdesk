@@ -2,8 +2,9 @@
 // consent card, then calls HarborQuote's shared read through HarborQuote's action bridge,
 // with the runtime's own ActionRegistry and registerRemoteActions, exactly as the runtime
 // does after a visitor allows a partner call. Only the lane, mode, cargo class, weight
-// and volume are sent.
+// and volume are sent. sly-guard.js checks every message on the way out.
 import { App } from "./app.js";
+import "./sly-guard.js";
 import { ActionRegistry } from "./runtime/actions.js";
 import { registerRemoteActions } from "./runtime/action-transport.js";
 import { h } from "./desk-view.js";

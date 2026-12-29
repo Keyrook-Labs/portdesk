@@ -8,6 +8,7 @@ import { Digest } from "./digest.js";
 import { FxRates } from "./fx-rates.js";
 import { ClearanceJourney } from "./journey.js";
 import { SealTamper } from "./seal-tamper.js";
+import { ClearanceAudit } from "./clearance-audit.js";
 
 /**
  * Create an element with properties and children.
@@ -77,6 +78,9 @@ const STEP_TARGETS = { cargo: "cargo-block", freight: "freight", documents: "doc
  * The PortDesk view.
  */
 export class DeskView {
+  // What the Cross-Origin Wire measured, for the audit export. wire-panel.js sets it.
+  static evidence = () => null;
+
   /**
    * Render now, re-render on every change, and wire the controls.
    *
@@ -711,6 +715,9 @@ export class DeskView {
     const fresh = DeskView.stamped !== cert.filingId;
     DeskView.stamped = cert.filingId;
     const checks = DeskView.checks(cert.filingId);
+    // The +$1 test from this band or the Seal card, while it is on this seal.
+    const lab = DeskView.lab;
+    const forged = lab?.source === "filing" && lab.change && lab.original.certificate.filingId === cert.filingId ? lab : null;
     const row = (label, value, cls = "mono") => [h("dt", {}, label), h("dd", { class: cls }, value)];
     band.hidden = false;
     band.replaceChildren(
@@ -725,19 +732,115 @@ export class DeskView {
         ),
         h("div", { class: "row" },
           h("button", { type: "button", class: "button-ink small", id: "verify-seal", onclick: () => DeskView.verify("genuine") }, "Verify signature"),
-          h("button", { type: "button", class: "button-outline small", id: "verify-tampered", onclick: () => DeskView.verify("tampered") }, "Try a tampered copy")),
+          h("button", { type: "button", class: "button-outline small", id: "verify-tampered", onclick: () => DeskView.verify("tampered") }, "Try a tampered copy"),
+          h("button", { type: "button", class: "button-crimson small", id: "seal-tamper", "aria-pressed": String(Boolean(forged)), onclick: () => DeskView.bandTamper(!forged) }, "Simulate Tamper (+1 USD)")),
         h("div", { class: "proofs", role: "status" },
           checks.genuine ? DeskView.proofBadge(checks.genuine) : h("p", { class: "fine" }, "Verify recomputes the manifest digest and runs crypto.subtle.verify with the certificate's public key."),
-          checks.tampered ? DeskView.proofBadge(checks.tampered) : null),
+          checks.tampered ? DeskView.proofBadge(checks.tampered) : null,
+          forged ? DeskView.forgedBadge(forged) : null),
         h("div", { class: "row" },
           h("button", { type: "button", class: "link-button", id: "open-tamper", onclick: () => DeskView.goToTamper() }, "Tamper test: raise the freight total by $1 →")),
         h("div", { class: "row seal-export" },
           h("span", { class: "seal-export-label" }, "Certificate"),
           h("button", { type: "button", class: "button-outline small", id: "download-seal", onclick: () => DeskView.downloadCertificate(sealed) }, "Download certificate (.json)"),
-          h("button", { type: "button", class: "button-outline small", id: "print-seal", onclick: () => DeskView.printForm(sealed) }, "Print Form PD-1")),
+          h("button", { type: "button", class: "button-outline small", id: "print-seal", onclick: () => DeskView.printForm(sealed) }, "Print Form PD-1"),
+          h("button", { type: "button", class: "button-outline small", id: "export-audit", onclick: () => DeskView.exportFilingAudit() }, "Export Audit (.md)")),
+        DeskView.auditNote("audit-note-band", cert.filingId),
       ),
     );
     void state;
+  }
+
+  /**
+   * The +$1 tamper test's verdict on the stamp.
+   *
+   * :param lab: The tamper lab, holding a forged copy's check.
+   * :return: An element.
+   */
+  static forgedBadge({ check, change }) {
+    return h("div", { class: `proof-badge ${check.intact ? "bad" : "tampered good"}` },
+      s("svg", { class: "proof-mark", viewBox: "0 0 20 20", "aria-hidden": "true" }, s("path", { d: "M5 5l10 10M15 5L5 15" })),
+      h("p", {},
+        h("strong", {}, check.intact ? "Tampered copy was accepted" : "Tampered Payload Rejected"),
+        h("span", {}, `Freight total ${change.before} → ${change.after} in a copy: SHA-256 differs in ${check.differing} of 64 hex characters. `),
+        h("button", { type: "button", class: "link-button", id: "seal-tamper-restore", onclick: () => DeskView.bandTamper(false) }, "Restore Valid Seal")));
+  }
+
+  /**
+   * Run the +$1 tamper test, or restore the seal, from the stamp on Form PD-1. Focus stays
+   * on the toggle button there.
+   *
+   * :param tamper: True to tamper.
+   */
+  static async bandTamper(tamper) {
+    if (DeskView.lab?.source !== "filing" || !DeskView.lab.check) {
+      await DeskView.openFilingLab();
+    }
+    await DeskView.runTamper(tamper, false);
+    $("seal-tamper")?.focus({ preventScroll: true });
+  }
+
+  /**
+   * The line that says what the last audit export did.
+   *
+   * :param id: The element's id.
+   * :param filingId: The sealed filing's ID.
+   * :return: An element, empty until an export runs.
+   */
+  static auditNote(id, filingId) {
+    const note = DeskView.audit?.filingId === filingId ? DeskView.audit : null;
+    return h("p", { id, class: `audit-note ${note?.tone || ""}`, role: "status" }, note?.text);
+  }
+
+  /**
+   * Export the sealed filing's clearance audit and say so beside both buttons.
+   */
+  static async exportFilingAudit() {
+    const sealed = DeskView.desk.sealed;
+    const filingId = sealed.certificate.filingId;
+    const report = (tone, text) => {
+      DeskView.audit = { filingId, tone, text };
+      // Write into the lines that are there, so the pressed button keeps focus.
+      for (const id of ["audit-note-band", "audit-note-card"]) {
+        const line = $(id);
+        if (line) {
+          line.className = `audit-note ${tone}`;
+          line.textContent = text;
+        }
+      }
+    };
+    await DeskView.exportAudit(() => CustomsSeal.exportBundle(sealed, DeskView.desk.subtle), report, DeskView.evidence());
+  }
+
+  /**
+   * Write the clearance and privacy audit for a certificate and save it as Markdown.
+   *
+   * :param bundle: A function that gives the certificate bundle or its JSON text.
+   * :param report: Called with a tone and a sentence about the outcome.
+   * :param evidence: What the Cross-Origin Wire measured, for this browser's own filing.
+   */
+  static async exportAudit(bundle, report, evidence = null) {
+    report("", "Writing the audit…");
+    try {
+      const result = await ClearanceAudit.build({ bundle: await bundle(), desk: DeskView.desk, publisher: await ClearanceAudit.sitePublisher(), evidence });
+      if (!result.ok) {
+        report("bad", result.reason);
+        return;
+      }
+      DeskView.download(result.filename, result.markdown, "text/markdown;charset=utf-8");
+      report("ok", `Saved ${result.filename} · 0 private fields inside.`);
+    } catch (error) {
+      report("bad", `No audit was written: ${error.message}`);
+    }
+  }
+
+  /**
+   * Save text as a file.
+   */
+  static download(name, text, type) {
+    const link = h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
   /**
@@ -857,7 +960,9 @@ export class DeskView {
       h("div", { class: "row" },
         h("button", { type: "button", class: "button-outline small", onclick: () => DeskView.verify("genuine") }, "Verify signature"),
         h("button", { type: "button", class: "button-outline small", onclick: () => DeskView.downloadCertificate(sealed) }, "Download certificate (.json)"),
+        h("button", { type: "button", class: "button-outline small", id: "export-audit-card", onclick: () => DeskView.exportFilingAudit() }, "Export Audit (.md)"),
         h("button", { type: "button", class: "button-outline small", onclick: () => DeskView.desk.startNewFiling() }, "Start a new filing")),
+      DeskView.auditNote("audit-note-card", cert.filingId),
       h("p", { class: `verify-result${genuine ? (genuine.valid ? " ok" : " bad") : ""}`, role: "status" }, genuine ? genuine.reason : ""),
     );
     void state;
@@ -871,10 +976,7 @@ export class DeskView {
    */
   static async downloadCertificate(sealed) {
     const bundle = await CustomsSeal.exportBundle(sealed, DeskView.desk.subtle);
-    const blob = new Blob([`${JSON.stringify(bundle, null, 2)}\n`], { type: "application/json" });
-    const link = h("a", { href: URL.createObjectURL(blob), download: `${sealed.certificate.filingId}.portdesk-seal.json` });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    DeskView.download(`${sealed.certificate.filingId}.portdesk-seal.json`, `${JSON.stringify(bundle, null, 2)}\n`, "application/json");
   }
 
   /**
@@ -903,7 +1005,7 @@ export class DeskView {
     const check = text === null
       ? { valid: false, code: "malformed", reason: `The file is ${Math.round(file.size / 1024)} KB; a certificate is a few KB.` }
       : await CustomsSeal.verifyBundle(text, DeskView.desk.subtle);
-    box.replaceChildren(DeskView.externalBadge(check, file.name));
+    box.replaceChildren(DeskView.externalBadge(check, file.name, text));
     // The tamper test follows the last certificate that verified: this file, or else
     // the filing's own seal.
     if (check.valid) {
@@ -970,7 +1072,7 @@ export class DeskView {
    *
    * :param tamper: True to tamper, false to restore.
    */
-  static async runTamper(tamper) {
+  static async runTamper(tamper, focus = true) {
     const lab = DeskView.lab;
     const forged = tamper ? SealTamper.tamper(lab.original) : null;
     const check = await SealTamper.check(forged ? forged.bundle : lab.original, DeskView.desk.subtle);
@@ -980,8 +1082,11 @@ export class DeskView {
     lab.change = forged ? forged.change : null;
     lab.check = check;
     DeskView.renderTamperLab();
+    DeskView.renderSealBand();
     $("tamper-announce").textContent = check.intact ? "Seal intact." : `Tampered payload rejected. ${check.reason}`;
-    $(tamper ? "tamper-restore" : "tamper-simulate").focus({ preventScroll: true });
+    if (focus) {
+      $(tamper ? "tamper-restore" : "tamper-simulate").focus({ preventScroll: true });
+    }
   }
 
   /**
@@ -1044,9 +1149,10 @@ export class DeskView {
    *
    * :param check: The result of CustomsSeal.verifyBundle().
    * :param name: The file name.
+   * :param text: The file's text, for the audit export of a certificate that verified.
    * :return: An element.
    */
-  static externalBadge(check, name) {
+  static externalBadge(check, name, text) {
     const causes = { malformed: "Not a certificate file", "missing-fields": "Missing fields", unsupported: "Unsupported algorithm", "digest-mismatch": "Digest tampered", "key-mismatch": "Public key swapped", "key-invalid": "Invalid public key", "signature-invalid": "Signature invalid" };
     const at = `${new Date().toISOString().slice(11, 19)} UTC`;
     const mark = check.valid ? s("path", { d: "M4 10.5l4 4 8-9" }) : s("path", { d: "M5 5l10 10M15 5L5 15" });
@@ -1064,6 +1170,13 @@ export class DeskView {
         ...row("Lane", m.lane ? `${m.lane.origin} → ${m.lane.destination}` : "—"),
         ...row("Exporter pays", String(m.totals?.totalPayable ?? "—")),
         ...row("Incoterm", String(m.incoterm ?? "—"))));
+      const note = h("span", { class: "audit-note", role: "status" });
+      const report = (tone, message) => {
+        note.className = `audit-note ${tone}`;
+        note.textContent = message;
+      };
+      body.push(h("span", { class: "ext-actions" },
+        h("button", { type: "button", class: "button-outline small", id: "export-audit-file", onclick: () => DeskView.exportAudit(() => text, report) }, "Export Audit (.md)")), note);
     }
     body.push(h("span", { class: "ext-file mono" }, name));
     return h("div", { class: `proof-badge external ${check.valid ? "genuine good" : "bad"}` },

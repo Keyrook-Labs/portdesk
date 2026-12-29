@@ -1,11 +1,13 @@
 // The Cross-Origin Wire: PortDesk calls two of HarborQuote's shared reads through
 // HarborQuote's action bridge, with no model and no API key, and keeps a copy of every
 // message on the bridge's MessagePort. The runtime's own ActionBridgeClient does the
-// talking; this module only taps its port. WireAudit then searches everything sent for the
-// private ledger. No DOM here, so the Node tests run the same code.
+// talking, through sly-guard.js; this module only taps its port. WireAudit then searches
+// everything sent for the private ledger, and LeakProbe attacks the guard with the filing's
+// own private values. No DOM here, so the Node tests run the same code.
 import { ActionBridgeClient } from "./runtime/action-transport.js";
 import { CustomsData } from "./customs-data.js";
 import { CustomsEngine } from "./customs-engine.js";
+import { SlyGuard } from "./sly-guard.js";
 
 /**
  * Runs the two-origin handshake and records it.
@@ -65,12 +67,18 @@ export class CrossOriginWire {
    *
    * :param options: {bridgeUrl, calls, win, createClient, now}. Tests replace the last three.
    * :return: A promise of {ok, verified, peerOrigin, readyOrigin, handshakeMs, shared,
-   *   frames, exchanges, error?}. A connection or call that fails is reported, not thrown.
+   *   frames, exchanges, guard, error?}; guard holds sly-guard's report on each call. A
+   *   connection or call that fails is reported, not thrown.
    */
   static async run({ bridgeUrl, calls, win = globalThis.window, createClient = url => new ActionBridgeClient(url, "HarborQuote Freight Desk"), now = () => performance.now() }) {
     const peerOrigin = new URL(bridgeUrl).origin;
-    const report = { ok: false, verified: false, bridgeUrl, peerOrigin, readyOrigin: null, handshakeMs: null, shared: [], frames: [], exchanges: [] };
+    const report = { ok: false, verified: false, bridgeUrl, peerOrigin, readyOrigin: null, handshakeMs: null, shared: [], frames: [], exchanges: [], guard: [] };
     const client = createClient(bridgeUrl);
+    client.onGuard = checked => {
+      if (checked.type === "execute") {
+        report.guard.push(checked);
+      }
+    };
     // The origin the bridge announced itself from, as this window received it.
     const watch = event => {
       if (event.data?.protocol === CrossOriginWire.PROTOCOL && event.data.type === "ready" && event.source && event.source === client.frame?.contentWindow) {
@@ -131,37 +139,25 @@ export class CrossOriginWire {
 
 /**
  * The sly_data boundary audit: what crossed the wire, and a search of everything sent for
- * private field names and private values.
+ * private field names and private values. It walks the messages itself, apart from
+ * sly-guard.js, so a mistake in the guard cannot hide from it.
  */
 export class WireAudit {
-  // Compared without case or underscores, so sly_data and SLYDATA match too.
-  static PRIVATE_NAMES = new Set(["marginfloorusd", "exportertaxid", "commitmentnonce", "taxid", "minmarginpct", "minmarginbp", "marginbp", "floorbp", "unitcosts", "unitcostcents", "slydata", "privatemargincheck", "privatesealledger"]);
+  // Compared without case or separators, so sly_data and SLYDATA match too.
+  static PRIVATE_NAMES = new Set([...SlyGuard.NAMES.keys(), "slydata"]);
   // These fields hold weights, volumes, HS codes and message numbers, never money, so an
   // amount that happens to equal one of them is not a leak.
   static NOT_MONEY = new Set(["grossKg", "volumeM3", "hsCodes", "id"]);
   static LABELS = { mode: "Mode", cargoClass: "Cargo class", volumeM3: "Volume, m³" };
 
   /**
-   * The private values behind a filing, each with the ways it could be written.
+   * The private values behind a filing. See SlyGuard.ledger.
    *
    * :param desk: App.page.
-   * :return: [{key, names, masked, strings, numbers, money}]; names are the field names
-   *   that would carry that value.
+   * :return: [{key, names, masked, strings, numbers, money}].
    */
   static ledger(desk) {
-    const { taxId, minMarginBp, unitCostCents } = desk.vault.values;
-    const floorCents = Math.round((CustomsEngine.compute(desk.filing).goodsValueCents * minMarginBp) / 10000);
-    // Every wholesale cost in the ledger is searched for, not only this manifest's.
-    const costs = Object.values(unitCostCents).filter(Boolean);
-    const nonce = desk.sealed?.commitmentNonce || null;
-    const written = cents => (cents ? [(cents / 100).toFixed(2), CustomsEngine.usd(cents).slice(1)] : []);
-    const counted = cents => (cents ? [cents, cents / 100] : []);
-    return [
-      { key: "marginFloorUsd", names: ["marginFloorUsd", "minMarginPct", "minMarginBp", "marginBp", "floorBp"], masked: CustomsEngine.usd(floorCents).replace(/\d/g, "•"), strings: written(floorCents), numbers: counted(floorCents), money: true },
-      { key: "exporterTaxId", names: ["exporterTaxId", "taxId"], masked: desk.vault.maskedTaxId(), strings: [taxId], numbers: /^\d+$/.test(taxId) ? [Number(taxId)] : [], money: false },
-      { key: "commitmentNonce", names: ["commitmentNonce"], masked: nonce ? "•••••••• sealed" : "drawn at sealing", strings: nonce ? [nonce] : [], numbers: [], money: false },
-      { key: "unitCostCents", names: ["unitCostCents", "unitCosts"], masked: `${costs.length} SKUs, $•••.••`, strings: costs.flatMap(written), numbers: costs.flatMap(counted), money: true },
-    ];
+    return SlyGuard.ledger(desk);
   }
 
   /**
@@ -169,22 +165,24 @@ export class WireAudit {
    *
    * :param messages: The messages that were sent.
    * :param ledger: The result of ledger().
-   * :return: {messages, bytes, leaks: [{what, path}]}.
+   * :return: {messages, bytes, leaks: [{what, path, bytes}], privateBytes}; privateBytes
+   *   is the size of the JSON at every leaking path, each counted once.
    */
   static scan(messages, ledger) {
     const leaks = [];
-    const plain = name => name.toLowerCase().replace(/_/g, "");
+    const size = value => new TextEncoder().encode(JSON.stringify(value)).length;
+    const found = (what, path, node) => leaks.push({ what, path, bytes: size(node) });
     const walk = (node, path, field) => {
       if (Array.isArray(node)) {
         node.forEach((child, index) => walk(child, `${path}[${index}]`, field));
       } else if (node && typeof node === "object") {
         if (Object.hasOwn(node, "kty") && Object.hasOwn(node, "d")) {
-          leaks.push({ what: "private JWK", path });
+          found("private JWK", path, node);
         }
         for (const [name, child] of Object.entries(node)) {
           // slyData is the protocol's own slot for private context: it must stay empty.
-          if (name === "slyData" ? Object.keys(child || {}).length > 0 : WireAudit.PRIVATE_NAMES.has(plain(name))) {
-            leaks.push({ what: name, path: `${path}.${name}` });
+          if (name === "slyData" ? Object.keys(child || {}).length > 0 : WireAudit.PRIVATE_NAMES.has(SlyGuard.plain(name))) {
+            found(name, `${path}.${name}`, child);
           }
           walk(child, `${path}.${name}`, name);
         }
@@ -193,17 +191,23 @@ export class WireAudit {
           if (secret.money && WireAudit.NOT_MONEY.has(field)) {
             continue;
           }
-          // An amount must stand alone: "4.87" is not inside the HS code "0304.87".
-          const written = typeof node === "string" && secret.strings.some(text => (secret.money ? new RegExp(`(?<![\\d.,])${text.replaceAll(".", "\\.")}(?!\\d)`).test(node) : node.includes(text)));
+          // An amount must stand alone: "4.87" is not inside the HS code "0304.87". An
+          // identifier counts however it is spaced or cased.
+          const squash = value => value.toLowerCase().replace(/[\s._-]/g, "");
+          const holdsId = (text, id) => (squash(id).length >= 4 ? squash(text).includes(squash(id)) : text.includes(id));
+          const written = typeof node === "string" && secret.strings.some(text => (secret.money ? new RegExp(`(?<![\\d.,])${text.replaceAll(".", "\\.")}(?!\\d)`).test(node) : holdsId(node, text)));
           if (written || (typeof node === "number" && secret.numbers.includes(node))) {
-            leaks.push({ what: secret.key, path });
+            found(secret.key, path, node);
           }
         }
       }
     };
     messages.forEach((message, index) => walk(message, `sent[${index}]`, null));
-    const bytes = messages.reduce((sum, message) => sum + new TextEncoder().encode(JSON.stringify(message)).length, 0);
-    return { messages: messages.length, bytes, leaks };
+    const bytes = messages.reduce((sum, message) => sum + size(message), 0);
+    const paths = new Map(leaks.map(leak => [leak.path, leak.bytes]));
+    const inside = path => [...paths.keys()].some(other => path.startsWith(`${other}.`) || path.startsWith(`${other}[`));
+    const privateBytes = [...paths].reduce((sum, [path, length]) => sum + (inside(path) ? 0 : length), 0);
+    return { messages: messages.length, bytes, leaks, privateBytes };
   }
 
   /**
@@ -223,5 +227,94 @@ export class WireAudit {
       { label: "Gross weight", value: grossKg === undefined ? null : `${grossKg.toLocaleString("en-US")} kg` },
       ...Object.entries(rest).map(([key, value]) => ({ label: WireAudit.LABELS[key] || key, value: String(value) })),
     ];
+  }
+}
+
+/**
+ * The Test Leak Guard probe: the wire's real quote_voyage call with this filing's private
+ * values added to its arguments, made through the guarded bridge client.
+ */
+export class LeakProbe {
+  static ACTION = "quote_voyage";
+
+  /**
+   * :return: A stand-in commitment nonce for a filing that has not drawn one yet.
+   */
+  static canary() {
+    return Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  /**
+   * The four private sly_data members of a filing, as a careless caller might attach them.
+   *
+   * :param desk: App.page.
+   * :param nonce: The commitment nonce to attach.
+   * :return: {exporterTaxId, marginFloorUsd, commitmentNonce, unitCostCents}.
+   */
+  static poison(desk, nonce) {
+    const { taxId, minMarginBp, unitCostCents } = desk.vault.values;
+    const goods = CustomsEngine.compute(desk.filing).goodsValueCents;
+    return {
+      exporterTaxId: taxId,
+      marginFloorUsd: Math.round((goods * minMarginBp) / 10000) / 100,
+      commitmentNonce: nonce,
+      unitCostCents: Object.fromEntries(desk.filing.lines.map(line => [line.sku, unitCostCents[line.sku]])),
+    };
+  }
+
+  /**
+   * Make the poisoned call and audit what was posted. The private values go to the bridge
+   * client only after a dry run of the guard, checked by WireAudit, has stripped them all.
+   *
+   * :param options: {desk, bridgeUrl, mode, canary, ...CrossOriginWire.run options}.
+   *   Without a bridgeUrl nothing is sent, and the result shows what the guard would post.
+   * :return: A promise of {ok: true, report, safe, posted, payload, attempted, canary,
+   *   stripped, privateFields, attemptedBytes, audit} or a refusal. attempted lists each
+   *   argument as {field, value, private, blocked}, with private values masked; posted is
+   *   true when the call reached the bridge port; canary is true when the nonce is a
+   *   stand-in.
+   */
+  static async run({ desk, bridgeUrl, mode = "OCEAN", canary = LeakProbe.canary(), ...options }) {
+    const calls = CrossOriginWire.calls(desk, mode);
+    if (!calls.ok) {
+      return calls;
+    }
+    const sealed = desk.sealed?.commitmentNonce || null;
+    const nonce = sealed || canary;
+    const name = LeakProbe.ACTION;
+    const poison = LeakProbe.poison(desk, nonce);
+    const attempted = { ...calls.calls.find(call => call.name === name).args, ...poison };
+    const ledger = SlyGuard.ledger(desk).map(secret => (secret.key === "commitmentNonce" ? { ...secret, strings: [nonce] } : secret));
+    const dryRun = SlyGuard.frame("execute", { name, args: attempted, requestId: `wire:${name}`, slyData: {} }, ledger);
+    const safe = !WireAudit.scan([dryRun.payload], ledger).leaks.length;
+    const report = bridgeUrl && safe
+      ? await CrossOriginWire.run({ bridgeUrl, calls: [{ name, args: attempted }], ...options })
+      : { ok: false, verified: false, peerOrigin: null, shared: [], frames: [], exchanges: [], guard: [] };
+    const guarded = report.guard[0] || dryRun.report;
+    const sent = report.frames.filter(frame => frame.direction === "sent").map(frame => frame.data);
+    const posted = report.exchanges[0]?.sent || null;
+    const payload = posted || dryRun.payload;
+    const masks = {
+      exporterTaxId: desk.vault.maskedTaxId(),
+      marginFloorUsd: ledger.find(secret => secret.key === "marginFloorUsd").masked,
+      commitmentNonce: sealed ? "•••••••• sealed" : "•••••••• stand-in",
+      unitCostCents: `${Object.keys(poison.unitCostCents).length} SKUs, $•••.••`,
+    };
+    return {
+      ok: true,
+      report,
+      safe,
+      posted: Boolean(posted),
+      payload: safe ? payload : null,
+      attempted: Object.entries(attempted).map(([field, value]) => {
+        const isPrivate = Object.hasOwn(poison, field);
+        return { field, value: isPrivate ? masks[field] : value, private: isPrivate, blocked: !Object.hasOwn(payload.args, field) };
+      }),
+      canary: !sealed,
+      stripped: guarded.stripped,
+      privateFields: guarded.privateFields,
+      attemptedBytes: WireAudit.scan([attempted], ledger).privateBytes,
+      audit: WireAudit.scan(sent, ledger),
+    };
   }
 }

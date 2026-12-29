@@ -46,6 +46,33 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
 
+## New in v1.7
+
+- **Leak guard.** `site/sly-guard.js` wraps the runtime's `ActionBridgeClient.request`, so
+  every message PortDesk posts to HarborQuote's bridge (the Request quote button, the
+  replay, the Cross-Origin Wire and the assistant's partner calls) is rebuilt first. Only
+  `catalog` and `execute` messages leave, with each action's allowlisted arguments in their
+  public formats, an empty `slyData` and no private key or value at any depth. An action
+  without an allowlist is refused. The official `runtime/` files stay unmodified.
+- **Test Leak Guard.** One button on Form PD-W attaches the filing's tax ID, margin floor,
+  commitment nonce and unit costs to a real `quote_voyage` call. The verdict reads
+  **BLOCKED BEFORE WIRE · 4 private fields stripped**, shows the attempted keys struck
+  through beside the payload that was posted, and measures **0 private bytes crossed
+  postMessage**. HarborQuote answers the clean call. Nothing is sent unless a dry run of
+  the guard has already stripped every private value.
+- **Export Audit (.md).** From the stamp, the Seal card or a verified certificate, one
+  click saves `<filing-id>-clearance-audit.md`: export corridor and HS lines, FTA saving
+  vs MFN, destination currency with the ECB rate badge, the HarborQuote voyage quote and
+  Incoterm split, a `sly_data` privacy proof, the SHA-256 manifest digest and the ECDSA
+  P-256 seal key and publisher fingerprints. It is built from the verified certificate, so
+  wholesale costs and the margin floor are never a source. If a private value would still
+  appear (in the declarant's name, say), nothing is written. Text from a certificate is
+  neutralized, so it cannot turn into Markdown, HTML or a link.
+- **Simulate Tamper on the stamp.** The +$1 test now has a button under the crimson seal
+  as well as in the Seal card.
+
+![PortDesk's Cross-Origin Wire after Test Leak Guard: two origins, the stamp Blocked before wire, 4 private fields stripped, 0 private bytes crossed postMessage, the attempted arguments with exporterTaxId, marginFloorUsd, commitmentNonce and unitCostCents struck through, and the allowlisted payload that was posted](docs_dev/screenshot-wire.png)
+
 ## New in v1.6
 
 - **Cross-Origin Wire.** **Run Live 2-Origin Handshake** calls HarborQuote's action bridge
@@ -65,27 +92,27 @@ the visitor's own LLM key. Both sites are static files with no backend.
   Rejected**, with both digests and the differing characters marked. **Restore Valid
   Seal** verifies the original again.
 
-![PortDesk's Cross-Origin Wire: the two origins with a verified-origin status, the quote_voyage and compare_incoterms calls with their round-trip times, the sent and returned JSON, and the sly_data audit with crossed facts in green and locked fields in amber](docs_dev/screenshot-wire.png)
-
 ## The two desks
 
 | PortDesk (`http://localhost:8080/`) | HarborQuote (`http://localhost:8081/`) |
 | --- | --- |
 | ![PortDesk with the publisher-attested pill, four export-lane presets, the stress-test lane selected, the four-step journey and the privacy card showing Below floor](docs_dev/screenshot-portdesk.png) | ![HarborQuote with the publisher-attested pill, voyage schedule strip, clickable ocean lanes and live quote card](docs_dev/screenshot-harborquote.png) |
 
-After the recorded replay: HarborQuote's quote is attached, the filing is sealed with
-ECDSA P-256, and the seal is stamped on Form PD-1. **Verify signature** recomputes the
-manifest's SHA-256 digest and runs `crypto.subtle.verify` with the certificate's public
-key. **Try a tampered copy** cuts the exporter-pays total by 20%, recomputes the digest so
-it matches, and shows that the signature still rejects it. **Download certificate (.json)**
-saves `PD-….portdesk-seal.json`: the signed public manifest, its SHA-256 digest, the
-ECDSA P-256 signature and the public key as JWK and SPKI, with no tax ID, wholesale cost
-or margin floor. **Print Form PD-1** prints the sealed form on A4 without the controls.
-The Seal card's **Verify a certificate (.json)** checks any such file in the browser, before
-or after sealing, and names the failure: digest tampered, signature invalid, key swapped
-or missing fields.
+After sealing, by hand or with the recorded replay, HarborQuote's quote is attached, the
+filing is signed with ECDSA P-256, and the seal is stamped on Form PD-1. **Verify
+signature** recomputes the manifest's SHA-256 digest and runs `crypto.subtle.verify` with
+the certificate's public key. **Try a tampered copy** cuts the exporter-pays total by
+20%, recomputes the digest so it matches, and shows that the signature still rejects it.
+**Simulate Tamper (+1 USD)** raises the sealed freight total by $1 in a copy, which the
+SHA-256 check rejects. **Export Audit (.md)** saves the clearance and privacy report.
+**Download certificate (.json)** saves `PD-….portdesk-seal.json`: the signed public
+manifest, its SHA-256 digest, the ECDSA P-256 signature and the public key as JWK and
+SPKI, with no tax ID, wholesale cost or margin floor. **Print Form PD-1** prints the
+sealed form on A4 without the controls. The Seal card's **Verify a certificate (.json)**
+checks any such file in the browser, before or after sealing, and names the failure:
+digest tampered, signature invalid, key swapped or missing fields.
 
-![Sealed PortDesk filing: crimson customs seal on Form PD-1, signature verified, tampered copy rejected, certificate download and print actions, HarborQuote quote attached](docs_dev/screenshot-sealed.png)
+![Sealed PortDesk filing: crimson customs seal on Form PD-1, signature verified, Simulate Tamper (+1 USD) pressed with the tampered payload rejected, and the certificate download, print and Export Audit (.md) actions with the saved-audit note](docs_dev/screenshot-sealed.png)
 
 ## Architecture
 
@@ -119,7 +146,9 @@ or `Below floor`). The private margin check returns its figures only in `sly_dat
 check C11 fails a network that leaks `sly_data` downstream.
 
 The Cross-Origin Wire sends HarborQuote two more public facts than a quote request, the
-container type and the HS codes, and audits what it sent.
+container type and the HS codes, and audits what it sent. Whatever builds a call, the
+private fields are also removed at the last step before `postMessage` by
+`site/sly-guard.js`, which **Test Leak Guard** demonstrates.
 
 ## Publisher attestation
 
@@ -142,14 +171,14 @@ addresses it is served from, and an ECDSA P-256 signature over the canonical JSO
 
 | Path | What it is |
 | --- | --- |
-| `site/` | PortDesk: page, actions, customs engine, seal and tamper test, Cross-Origin Wire (`wire.js`, `wire-panel.js`), network (`portdesk.hocon`), bridge |
+| `site/` | PortDesk: page, actions, customs engine, seal and tamper test, Cross-Origin Wire (`wire.js`, `wire-panel.js`), leak guard (`sly-guard.js`), audit export (`clearance-audit.js`), network (`portdesk.hocon`), bridge |
 | `peer/` | HarborQuote: page, freight engine, quote actions, network (`harborquote.hocon`), bridge |
 | `site/runtime/`, `peer/runtime/` | Official browser runtime from the agentify-website skill, unmodified (C04 checks it) |
 | `tools/oaw-audit/` | The auditor and its CLI |
 | `vendor/agentify-website/` | Official skill scripts: `build_network.mjs`, `serve_site.mjs`, templates |
 | `scripts/` | `serve.mjs`, `build-networks.mjs`, `build-pages.mjs`, `sign-attestations.mjs`, `verify-all.mjs` |
 | `site/attestation.js`, `peer/attestation.js` | The pill's in-browser check (identical files) |
-| `tests/` | 91 `node --test` tests |
+| `tests/` | 111 `node --test` tests |
 | `docs/` | GitHub Pages build output (`npm run build:pages`) |
 | `docs_dev/` | Screenshots, architecture diagram, demo script, Devpost text |
 
@@ -237,7 +266,7 @@ this machine. `npm run build:pages` replaces it with the hosted https URL.
 ## Verify
 
 ```sh
-npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 91 tests
+npm run verify        # official builder --check, oaw-audit --strict on site/, peer/, docs/, docs/peer/, 111 tests
 npm test              # tests only, including every attestation's digests and signature
 npm run sign          # re-sign site/ and peer/ after editing an attested file
 npm run build:pages   # rebuild docs/ for GitHub Pages

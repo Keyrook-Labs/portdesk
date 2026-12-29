@@ -52,9 +52,22 @@ leaking the exporter's data, and only if someone can check that it really works 
   class, volume) beside what stayed (margin floor, tax ID, commitment nonce, wholesale
   costs) and searches every message sent on the bridge port for the private names and
   values.
-- **Seal tamper test.** **Simulate Tamper (+1 USD)** adds $1 to the freight total in a
-  copy of the certificate. The SHA-256 check rejects it and marks the differing digest
-  characters. **Restore Valid Seal** verifies the original again.
+- **Seal tamper test.** **Simulate Tamper (+1 USD)**, under the crimson stamp and in the
+  Seal card, adds $1 to the freight total in a copy of the certificate. The SHA-256 check
+  rejects it and marks the differing digest characters. **Restore Valid Seal** verifies the
+  original again.
+- **Leak guard you can attack.** Every message to HarborQuote's bridge is rebuilt from a
+  per-action allowlist just before `postMessage`. **Test Leak Guard** stuffs the tax ID,
+  margin floor, commitment nonce and wholesale unit costs into a real `quote_voyage` call:
+  **BLOCKED BEFORE WIRE · 4 private fields stripped**, the blocked keys struck through
+  beside the posted payload, **0 private bytes crossed postMessage**, and HarborQuote still
+  answers the clean call.
+- **One-click clearance and privacy audit.** **Export Audit (.md)** writes
+  `<filing-id>-clearance-audit.md` from the verified certificate: corridor, HS lines, FTA
+  saving vs MFN, destination currency with the ECB rate badge, the HarborQuote voyage and
+  Incoterm quote, a `sly_data` privacy proof (0 leaked fields), the SHA-256 manifest
+  digest and the ECDSA P-256 fingerprints. It holds no tax ID, margin floor, nonce or
+  wholesale cost, and text from a certificate cannot turn into Markdown or HTML.
 - **oaw-audit.** A 12-check auditor for the Open Agentic Website MVP profile 0.3, as a CLI
   and as a Spec Auditor drawer in PortDesk, with one-click chips that audit live sites on
   `pages.dev` and `github.io`. Both sites pass 12/12.
@@ -81,10 +94,13 @@ Each site's `attestation.json` (`agentify-dom/attestation/v1`) lists the SHA-256
 manifest, network, discovery files, site actions, the bridge and every module the bridge
 runs, signed with a publisher key that never leaves the build machine. `npm run verify`
 runs the official builder check (0 errors, 0 warnings), oaw-audit `--strict` on both sites
-and their Pages builds, and 91 tests, including every attestation's digests and signature.
+and their Pages builds, and 111 tests, including every attestation's digests and signature.
 
 The Cross-Origin Wire uses the runtime's own `ActionBridgeClient` and records what passes
-through its `MessagePort`, so the panel shows the messages the bridge actually got.
+through its `MessagePort`, so the panel shows the messages the bridge actually got. The
+leak guard wraps that client's `request` method, so it covers the page's buttons, the
+replay and the assistant's partner calls while the official runtime files stay unmodified.
+Its tests run the same guard against HarborQuote's real bridge actions.
 
 ## Challenges
 
@@ -101,6 +117,7 @@ through its `MessagePort`, so the panel shows the messages the bridge actually g
 
 - Two sites that call each other with consent, through a bridge that shares reads only.
 - A privacy claim a judge can check in one click: every message to the partner, on screen.
+- A leak attempt a judge can run in one click, blocked before anything is posted.
 - Publisher attestation on both sites, checked in the browser and by BeaconGrid from
   another origin.
 - An irreversible seal guarded by version, amount and a human confirmation.

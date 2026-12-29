@@ -493,6 +493,14 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .seal-export { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #E2C9C4; }
 .seal-export-label { font: italic 12.5px var(--serif); color: #8E2620; margin-right: 2px; }
+.audit-note { margin: 6px 0 0; font: 600 11.5px/1.45 var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+.audit-note:empty { display: none; }
+.audit-note.ok { color: var(--emerald); }
+.audit-note.bad { color: var(--crimson); }
+.ext-actions { justify-self: start; margin-top: 3px; }
+.proof-badge.external .audit-note { margin: 0; }
+.seal-proof .proofs + .row { margin-top: 6px; }
+#seal-tamper[aria-pressed="true"] { background: #962821; box-shadow: var(--pressed); }
 
 /* Verify a certificate file ------------------------------------------------------- */
 .cert-check { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--rule-strong); }
@@ -696,6 +704,46 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
 .wire-col .wire-hits { text-align: right; white-space: nowrap; color: var(--emerald); }
 .wire-col .wire-hits.bad { color: var(--crimson); }
 
+/* Test Leak Guard: the private call that was stopped, beside what was posted -------- */
+.button-guard {
+  font: 600 13px/1 var(--sans); padding: 8px 14px; border-radius: 2px; cursor: pointer; white-space: nowrap;
+  color: #8E2620; background: linear-gradient(180deg, #FFFEFA, #F8EBE7); border: 1px solid var(--crimson); box-shadow: inset 0 1px 0 #fff, var(--key);
+}
+.button-guard:hover { background: var(--wash-crimson); }
+.button-guard:active:not(:disabled) { transform: translateY(1px); box-shadow: var(--pressed); }
+.leak { display: grid; gap: 8px; border-top: 3px double var(--ink); padding-top: 10px; }
+.leak-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 16px; }
+/* A rubber stamp pressed onto the wire log. */
+.leak .leak-stamp {
+  font: 700 17px/1.2 var(--mono); letter-spacing: 0.04em; color: var(--crimson);
+  padding: 7px 12px; border: 3px double var(--crimson); border-radius: 3px; background: #FDF6F4; transform: rotate(-0.6deg);
+}
+.leak-bytes { display: grid; justify-items: end; margin: 0; font-size: 11px; color: var(--ink-3); }
+.leak-bytes strong { font: 700 14px var(--mono); color: var(--emerald); }
+.leak.bad .leak-bytes strong { color: var(--crimson); }
+.leak-reading { margin: 0; font-size: 12.5px; }
+.leak-diff { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: stretch; }
+.leak-col { display: flex; flex-direction: column; margin: 0; min-width: 0; border: 1px solid; border-top-width: 3px; border-radius: 3px; overflow: hidden; }
+.leak-col.attempted { border-color: #DFA9A2; border-top-color: var(--crimson); background: var(--card); }
+.leak-col.posted { border-color: #A9D1BC; border-top-color: var(--emerald); background: #FBF8F0; }
+.leak-col figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; padding: 5px 10px 4px; }
+.leak-col figcaption strong { font: 600 13.5px var(--serif); }
+.leak-col figcaption span { font-size: 11px; color: var(--ink-2); }
+.attempted figcaption { background: var(--wash-crimson); }
+.attempted figcaption strong { color: #8E2620; }
+.posted figcaption { background: var(--wash-emerald); }
+.posted figcaption strong { color: #0A5C52; }
+.leak-col table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.leak-col th, .leak-col td { padding: 2px 10px; border-top: 1px solid rgba(20, 28, 36, 0.09); text-align: left; vertical-align: baseline; }
+.leak-col th { font-size: 11.5px; font-weight: 400; color: var(--ink-2); white-space: nowrap; }
+.leak-col td { font-weight: 600; overflow-wrap: anywhere; }
+.leak-col .leak-mark { text-align: right; white-space: nowrap; font: 600 10px var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--emerald); }
+.leak-col tr.blocked { background: #FBF0ED; }
+.leak-col tr.blocked th, .leak-col tr.blocked .leak-mark { color: var(--crimson); }
+.leak-col tr.blocked th del { font-weight: 700; text-decoration-thickness: 2px; }
+.leak-col tr.blocked td:not(.leak-mark) { color: var(--ink-3); }
+.leak-col pre { flex: 1; margin: 0; padding: 7px 10px; overflow: auto; font-size: 11px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: var(--recess); }
+
 /* Seal tamper test ----------------------------------------------------------------- */
 .tamper-lab { display: grid; gap: 7px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--rule-strong); }
 .tamper-lab p { margin: 0; }
@@ -747,7 +795,7 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
   .route-node.to .route-code, .route-node.to .route-name { grid-column: 2; }
   .assistant-review dl { grid-template-columns: 1fr; gap: 0; }
   .assistant-review dd { margin-bottom: 8px; }
-  .wire-flow, .wire-panes, .wire-diff, .wire-calls { grid-template-columns: minmax(0, 1fr); }
+  .wire-flow, .wire-panes, .wire-diff, .wire-calls, .leak-diff { grid-template-columns: minmax(0, 1fr); }
   .wire-port.peer { grid-template-columns: 22px minmax(0, 1fr); text-align: left; }
   .wire-port.peer .route-mark { grid-column: 1; }
   .wire-port.peer > :not(.route-mark) { grid-column: 2; }
@@ -761,7 +809,7 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
   html, body { background: #fff; }
   body { font-size: 10.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .protocol-bar, .sections, .replay-strip, .wire, .assistant, dialog, #freight, #ledger, #decision,
-  #add-line-form, #seal-form, #preview-box, #cert-check, .seal-band .row, .proofs, #stamp-box .row,
+  #add-line-form, #seal-form, #preview-box, #cert-check, .seal-band .row, .proofs, .audit-note, #stamp-box .row,
   #stamp-box .verify-result, .colophon p:last-child, .icon-button, .route-strip, .journey, .step-cue, .corridors, .attest-pill { display: none !important; }
   input, select, .segmented, .segmented label, .load-strip, .bl-grid, .fw-grid { box-shadow: none !important; }
   .journey-flash { animation: none; }

@@ -1,23 +1,35 @@
-// The Cross-Origin Wire panel: one button runs the two-origin handshake (wire.js), and the
+// The Cross-Origin Wire panel. One button runs the two-origin handshake (wire.js), and the
 // panel shows the flow between the origins, each call's latency and status, the JSON that
-// went over the bridge's MessagePort and the sly_data boundary audit. DOM methods only.
+// went over the bridge's MessagePort and the sly_data boundary audit. The other button,
+// Test Leak Guard, attaches this filing's private values to a real call and shows what
+// sly-guard stripped before it was posted. DOM methods only.
 import { App } from "./app.js";
 import { DeskView, h, s } from "./desk-view.js";
 import { HarborQuoteClient } from "./harborquote-client.js";
 import { sameOriginAsset } from "./runtime/action-transport.js";
-import { CrossOriginWire, WireAudit } from "./wire.js";
+import { CrossOriginWire, LeakProbe, WireAudit } from "./wire.js";
 
 const $ = id => document.getElementById(id);
 
 const STATUS = { ok: ["200 OK", "ok"], refused: ["Refused", "warn"], failed: ["Bridge error", "bad"], "not-shared": ["Not shared", "bad"] };
+
+// The two buttons that call HarborQuote: their labels and what they say while working.
+const BUTTONS = {
+  "wire-run": ["Run Live 2-Origin Handshake", "Calling HarborQuote…", "Calling HarborQuote across origins…"],
+  "wire-guard": ["Test Leak Guard", "Testing the guard…", "Attaching private values to a quote and sending it through sly-guard…"],
+};
 
 /**
  * The panel.
  */
 export class WirePanel {
   static running = false;
-  // {report, audit, ledger, crossed, version, at} of the last run.
+  // {report, audit, ledger, crossed, version, at} of the last handshake.
   static result = null;
+  // {probe, unreachable, version, at} of the last leak guard test.
+  static guard = null;
+  // "handshake" or "guard": whichever ran last is shown first.
+  static latest = "handshake";
   static selected = "quote_voyage";
   // Characters of JSON that fit across one message pane.
   static LINE = 76;
@@ -27,7 +39,10 @@ export class WirePanel {
    */
   static async mount() {
     $("wire-run").addEventListener("click", () => WirePanel.run());
+    $("wire-guard").addEventListener("click", () => WirePanel.testGuard());
     $("wire-toggle").addEventListener("click", () => WirePanel.toggle($("wire-body").hidden));
+    // The audit export reports what this panel measured.
+    DeskView.evidence = () => WirePanel.evidence();
     WirePanel.render();
     App.page.subscribe(() => WirePanel.markStale());
     const name = async () => {
@@ -51,6 +66,27 @@ export class WirePanel {
   }
 
   /**
+   * :return: A promise of the address of HarborQuote's action bridge, from its manifest.
+   */
+  static async bridgeUrl() {
+    const base = await HarborQuoteClient.base();
+    const response = await fetch(`${base}/agent-manifest.json`);
+    if (!response.ok) {
+      throw new Error(`HarborQuote's manifest answered ${response.status}.`);
+    }
+    const manifest = await response.json();
+    return sameOriginAsset(base, manifest.actions.bridge);
+  }
+
+  static now() {
+    return new Date().toISOString().slice(11, 19);
+  }
+
+  static showPanel() {
+    $("wire").scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
+
+  /**
    * Run the handshake for the filing on screen and show what happened.
    */
   static async run() {
@@ -60,26 +96,21 @@ export class WirePanel {
     const desk = App.page;
     const calls = CrossOriginWire.calls(desk, DeskView.currentMode(desk.getExportState()));
     WirePanel.toggle(true);
+    WirePanel.latest = "handshake";
     if (!calls.ok) {
       WirePanel.result = null;
       WirePanel.render();
       WirePanel.status(`Nothing was sent: ${calls.reason}`, "bad");
       return;
     }
-    WirePanel.busy(true);
+    WirePanel.busy(true, "wire-run");
     // The private values and the version, read at the moment the calls were built.
     const ledger = WireAudit.ledger(desk);
     const version = desk.version;
     try {
-      const base = await HarborQuoteClient.base();
-      const response = await fetch(`${base}/agent-manifest.json`);
-      if (!response.ok) {
-        throw new Error(`HarborQuote's manifest answered ${response.status}.`);
-      }
-      const manifest = await response.json();
-      const report = await CrossOriginWire.run({ bridgeUrl: sameOriginAsset(base, manifest.actions.bridge), calls: calls.calls });
+      const report = await CrossOriginWire.run({ bridgeUrl: await WirePanel.bridgeUrl(), calls: calls.calls });
       const sent = report.frames.filter(frame => frame.direction === "sent").map(frame => frame.data);
-      WirePanel.result = { report, ledger, audit: WireAudit.scan(sent, ledger), crossed: WireAudit.crossed(sent), version, at: new Date().toISOString().slice(11, 19) };
+      WirePanel.result = { report, ledger, audit: WireAudit.scan(sent, ledger), crossed: WireAudit.crossed(sent), version, at: WirePanel.now() };
       WirePanel.selected = report.exchanges[0]?.name || WirePanel.selected;
       WirePanel.render();
     } catch (error) {
@@ -89,15 +120,53 @@ export class WirePanel {
     } finally {
       WirePanel.busy(false);
     }
-    $("wire").scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    WirePanel.showPanel();
   }
 
-  static busy(on) {
+  /**
+   * Attach the private values to a real quote_voyage call and show what crossed.
+   */
+  static async testGuard() {
+    if (WirePanel.running) {
+      return;
+    }
+    const desk = App.page;
+    const mode = DeskView.currentMode(desk.getExportState());
+    WirePanel.toggle(true);
+    WirePanel.latest = "guard";
+    WirePanel.busy(true, "wire-guard");
+    const version = desk.version;
+    try {
+      // Without HarborQuote the test still shows what the guard would post.
+      let unreachable = null;
+      const bridgeUrl = await WirePanel.bridgeUrl().catch(error => {
+        unreachable = `Could not reach HarborQuote: ${error.message}`;
+        return null;
+      });
+      const probe = await LeakProbe.run({ desk, bridgeUrl, mode });
+      WirePanel.guard = probe.ok ? { probe, unreachable, version, at: WirePanel.now() } : null;
+      WirePanel.render();
+      if (!probe.ok) {
+        WirePanel.status(`Nothing was sent: ${probe.reason}`, "bad");
+      }
+    } catch (error) {
+      WirePanel.guard = null;
+      WirePanel.render();
+      WirePanel.status(`The leak guard test stopped: ${error.message}`, "bad");
+    } finally {
+      WirePanel.busy(false);
+    }
+    WirePanel.showPanel();
+  }
+
+  static busy(on, active = null) {
     WirePanel.running = on;
-    $("wire-run").disabled = on;
-    $("wire-run").textContent = on ? "Calling HarborQuote…" : "Run Live 2-Origin Handshake";
-    if (on) {
-      WirePanel.status("Calling HarborQuote across origins…", "");
+    for (const [id, [label, working, status]] of Object.entries(BUTTONS)) {
+      $(id).disabled = on;
+      $(id).textContent = on && id === active ? working : label;
+      if (on && id === active) {
+        WirePanel.status(status, "");
+      }
     }
   }
 
@@ -112,8 +181,9 @@ export class WirePanel {
    */
   static markStale() {
     const stale = $("wire-stale");
-    if (stale && WirePanel.result) {
-      stale.hidden = App.page.version === WirePanel.result.version;
+    const shown = [WirePanel.result, WirePanel.guard].filter(Boolean);
+    if (stale && shown.length) {
+      stale.hidden = shown.every(run => run.version === App.page.version);
     }
   }
 
@@ -135,23 +205,58 @@ export class WirePanel {
     return STATUS[report.exchanges.find(exchange => exchange.status !== "ok").status];
   }
 
+  /**
+   * Whether a leak guard test let anything private through.
+   */
+  static leaked(probe) {
+    return !probe.safe || probe.audit.leaks.length > 0 || probe.audit.privateBytes > 0;
+  }
+
+  /**
+   * What crossed the wire in a leak guard test.
+   *
+   * :return: [text, tone].
+   */
+  static guardVerdict({ probe }) {
+    if (WirePanel.leaked(probe)) {
+      return ["Leak detected", "bad"];
+    }
+    if (!probe.posted) {
+      return ["Nothing posted", "warn"];
+    }
+    const [label, tone] = STATUS[probe.report.exchanges[0].status];
+    return [`${label} · allowlist only`, tone];
+  }
+
   static render() {
     const body = $("wire-body");
-    const result = WirePanel.result;
-    if (!result) {
+    const { result, guard } = WirePanel;
+    const newest = WirePanel.latest === "guard" && guard ? "guard" : result ? "handshake" : guard ? "guard" : null;
+    if (!newest) {
       WirePanel.status("", "");
-      body.replaceChildren(h("p", { class: "wire-empty" }, "Run the handshake to see both calls, the exact messages and the privacy audit."));
+      body.replaceChildren(h("p", { class: "wire-empty" }, "Run the handshake to see both calls, the exact messages and the privacy audit, or Test Leak Guard to watch private values get stripped."));
       return;
     }
-    const { report } = result;
-    const [text, tone] = WirePanel.verdict(report);
-    const times = report.exchanges.filter(exchange => exchange.latencyMs !== null);
-    WirePanel.status(report.error ? `${text}: ${report.error}` : `${text} · ${times.length} call${times.length === 1 ? "" : "s"} to HarborQuote · captured ${result.at} UTC`, tone);
+    const report = newest === "guard" ? guard.probe.report : result.report;
+    const [text, tone] = newest === "guard" ? WirePanel.guardVerdict(guard) : WirePanel.verdict(report);
+    if (newest === "guard") {
+      const { probe } = guard;
+      const outcome = WirePanel.leaked(probe) ? "LEAK DETECTED" : `${probe.privateFields.length} private fields stripped`;
+      const problem = guard.unreachable || report.error;
+      WirePanel.status(`Test Leak Guard · ${outcome} · ${problem || (probe.posted ? "clean quote_voyage posted to HarborQuote" : "nothing posted")} · captured ${guard.at} UTC`, tone);
+    } else {
+      const times = report.exchanges.filter(exchange => exchange.latencyMs !== null);
+      WirePanel.status(report.error ? `${text}: ${report.error}` : `${text} · ${times.length} call${times.length === 1 ? "" : "s"} to HarborQuote · captured ${result.at} UTC`, tone);
+    }
+    const handshake = result
+      ? [...(result.report.exchanges.length ? [WirePanel.calls(result.report), WirePanel.exchange(result.report)] : []), WirePanel.audit(result)]
+      : [];
+    const leak = guard ? [WirePanel.leak(guard)] : [];
     body.replaceChildren(
-      WirePanel.flow(report, text, tone),
+      // A test that never reached HarborQuote has no second origin to draw.
+      ...(report.peerOrigin ? [WirePanel.flow(report, text, tone)] : []),
       h("p", { class: "wire-stale", id: "wire-stale", hidden: true }, "The filing changed after this run. These are the messages sent then."),
-      ...(report.exchanges.length ? [WirePanel.calls(report), WirePanel.exchange(report)] : []),
-      WirePanel.audit(result),
+      ...(newest === "guard" ? [...leak, ...handshake] : [...handshake, ...leak]),
     );
     WirePanel.markStale();
   }
@@ -232,6 +337,59 @@ export class WirePanel {
       return `${value.total} freight · cutoff ${cutoffDate} · departs ${departureDate} · ${transitDays} d transit · available ${availableDate}`;
     }
     return `Of ${value.freightTotal} freight, the exporter pays ${value.incoterms.map(row => `${row.sellerPays} under ${row.incoterm}`).join(", ")}.`;
+  }
+
+  /**
+   * The leak guard verdict: the attempted arguments with the private ones struck through,
+   * beside the payload that was posted.
+   */
+  static leak({ probe, unreachable }) {
+    const leaked = WirePanel.leaked(probe);
+    const stripped = probe.privateFields.length;
+    const exchange = probe.report.exchanges[0];
+    let reading;
+    if (!probe.safe) {
+      reading = "The guard failed its dry run, so nothing was posted.";
+    } else if (!probe.posted) {
+      reading = `${unreachable || probe.report.error || exchange?.reason || "No message was sent."} Nothing was posted; this is the call sly-guard would post.`;
+    } else if (exchange.status === "ok") {
+      reading = `sly-guard rebuilt quote_voyage from its public allowlist before postMessage. HarborQuote answered the clean call in ${WirePanel.ms(exchange.latencyMs)}: ${WirePanel.reading(exchange)}`;
+    } else {
+      reading = `sly-guard rebuilt quote_voyage from its public allowlist before postMessage. HarborQuote: ${exchange.reason}`;
+    }
+    const shown = value => (Array.isArray(value) ? value.join(", ") : String(value));
+    const rows = probe.attempted.map(argument => h("tr", { class: argument.blocked ? "blocked" : "" },
+      h("th", { scope: "row", class: "mono" }, argument.blocked ? h("del", {}, argument.field) : argument.field),
+      h("td", { class: "mono" }, shown(argument.value)),
+      h("td", { class: "leak-mark" }, argument.blocked ? "stripped" : argument.private ? "LEAKED" : "allowed")));
+    return h("section", { class: `leak${leaked ? " bad" : ""}`, "aria-labelledby": "leak-heading" },
+      h("header", { class: "leak-head" },
+        h("h3", { id: "leak-heading", class: "leak-stamp" }, leaked ? "LEAK · private values were not stripped" : `BLOCKED BEFORE WIRE · ${stripped} private field${stripped === 1 ? "" : "s"} stripped`),
+        h("p", { class: "leak-bytes" }, h("strong", {}, `${probe.audit.privateBytes} private bytes crossed postMessage`),
+          h("span", {}, `${probe.attemptedBytes} private bytes attempted · ${probe.audit.bytes} bytes posted`))),
+      h("p", { class: "leak-reading" }, reading),
+      h("div", { class: "leak-diff" },
+        h("figure", { class: "leak-col attempted" },
+          h("figcaption", {}, h("strong", {}, "Attempted quote_voyage"), h("span", {}, probe.canary ? "private values attached · nonce is a stand-in" : "private values attached")),
+          h("table", { "aria-label": "Arguments attempted" },
+            h("thead", { class: "visually-hidden" }, h("tr", {}, ...["Argument", "Value", "Guard"].map(text => h("th", { scope: "col" }, text)))),
+            h("tbody", {}, ...rows))),
+        h("figure", { class: "leak-col posted" },
+          h("figcaption", {}, h("strong", {}, probe.posted ? "Posted across postMessage" : "Would be posted"), h("span", {}, probe.posted ? "read back from the bridge port" : "the allowlisted payload")),
+          h("pre", { class: "mono", tabindex: "0" }, probe.payload ? WirePanel.json(probe.payload) : "Withheld."))));
+  }
+
+  /**
+   * What this panel measured, for the audit export.
+   *
+   * :return: {handshake, leakGuard}, each null until it ran.
+   */
+  static evidence() {
+    const { result, guard } = WirePanel;
+    return {
+      handshake: result?.audit.messages ? { at: result.at, peerOrigin: result.report.peerOrigin, messages: result.audit.messages, bytes: result.audit.bytes, privateBytes: result.audit.privateBytes } : null,
+      leakGuard: guard?.probe.safe ? { at: guard.at, stripped: guard.probe.privateFields.length, privateBytes: guard.probe.audit.privateBytes, posted: guard.probe.posted } : null,
+    };
   }
 
   /**

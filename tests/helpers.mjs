@@ -1,10 +1,12 @@
 // Shared helpers for the PortDesk and HarborQuote tests. They build the runtime objects
 // the browser would build (the runtime's ActionRegistry, AgentNetwork and runner) and
 // drive them with a scripted model, so no LLM provider is called.
+import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { ActionRegistry } from "../site/runtime/actions.js";
+import { registerActions as registerPeerBridge } from "../peer/bridge/bridge-actions.js";
+import { ActionRegistry, validateData } from "../site/runtime/actions.js";
 import { AgentNetwork } from "../site/runtime/kernel.js";
 import { TraceBus } from "../site/runtime/trace.js";
 import { FreightEngine } from "../peer/freight-engine.js";
@@ -131,4 +133,64 @@ export function flatten(value, out = []) {
     out.push(String(value));
   }
   return out;
+}
+
+/**
+ * A stand-in for HarborQuote's action bridge frame. The browser's iframe is replaced by
+ * an object that answers over a real MessageChannel with HarborQuote's real bridge
+ * actions, as serveActionBridge does, so the runtime's own ActionBridgeClient runs.
+ *
+ * :param t: The test context, which restores the globals.
+ * :param options: {hidden: action names not to share, announceFrom: the origin the frame
+ *   reports, clock: called once the frame exists}.
+ * :return: A promise of {url, received: the messages the bridge side got, listeners}.
+ */
+export async function standInBridge(t, { hidden = [], announceFrom = PEER_BASE, clock } = {}) {
+  const url = `${PEER_BASE}/bridge/action-bridge.html`;
+  const registry = await registryWith(registerPeerBridge, { base: `${PEER_BASE}/bridge`, network: "harborquote" });
+  const shared = [...registry.entries.values()].filter(entry => entry.availability === "bridge" && entry.callerOrigins.includes("*") && !hidden.includes(entry.name));
+  const received = [];
+  const listeners = new Set();
+  let port;
+  const contentWindow = {
+    postMessage(message, targetOrigin, [transferred]) {
+      assert.equal(targetOrigin, PEER_BASE, "the port is handed to the peer's origin only");
+      port = transferred;
+      port.onmessage = async ({ data }) => {
+        received.push(data);
+        if (data.type === "catalog") {
+          port.postMessage({ id: data.id, ok: true, value: shared.map(({ name, effect }) => ({ name, effect })) });
+          return;
+        }
+        try {
+          const entry = shared.find(candidate => candidate.name === data.name);
+          validateData(entry.inputSchema, data.args);
+          port.postMessage({ id: data.id, ok: true, value: JSON.parse(JSON.stringify(await entry.execute(data.args))) });
+        } catch (error) {
+          port.postMessage({ id: data.id, ok: false, error: error.message });
+        }
+      };
+    },
+  };
+  const win = { addEventListener: (type, listener) => listeners.add(listener), removeEventListener: (type, listener) => listeners.delete(listener) };
+  const document = {
+    createElement: () => ({
+      contentWindow,
+      remove: () => port?.close(),
+      set src(src) {
+        assert.equal(src, url);
+        setImmediate(() => {
+          for (const listener of [...listeners]) {
+            listener({ source: contentWindow, origin: announceFrom, data: { protocol: "nsdeploy-actions-v1", type: "ready" } });
+          }
+          clock?.();
+        });
+      },
+    }),
+    body: { append: () => {} },
+  };
+  const before = { window: globalThis.window, document: globalThis.document };
+  Object.assign(globalThis, { window: win, document });
+  t.after(() => Object.assign(globalThis, before));
+  return { url, received, listeners };
 }

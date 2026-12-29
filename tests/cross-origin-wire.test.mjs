@@ -1,18 +1,15 @@
 // The Cross-Origin Wire: the two calls, the capture of what crosses the MessagePort and the
 // sly_data leak detector. The handshake runs the runtime's own ActionBridgeClient over a
-// real MessageChannel; only the browser's iframe is a stand-in, answering with
-// HarborQuote's real bridge actions as serveActionBridge does.
+// real MessageChannel; only the browser's iframe is a stand-in (standInBridge), answering
+// with HarborQuote's real bridge actions.
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import test from "node:test";
-import { registerActions as registerBridge } from "../peer/bridge/bridge-actions.js";
 import { ClearanceDesk } from "../site/app.js";
-import { validateData } from "../site/runtime/actions.js";
 import { WirePanel } from "../site/wire-panel.js";
 import { CrossOriginWire, WireAudit } from "../site/wire.js";
-import { PEER_BASE, fixedClock, readyToSeal, registryWith } from "./helpers.mjs";
+import { PEER_BASE, fixedClock, readyToSeal, standInBridge } from "./helpers.mjs";
 
-const BRIDGE_URL = `${PEER_BASE}/bridge/action-bridge.html`;
 const PRIVATE = { taxId: "VN-TAX-0399517", minMarginPct: 17.5, unitCosts: { "SHRIMP-1620": 73.17, "TUNA-LOIN-YF": 158.41 } };
 
 /**
@@ -31,59 +28,14 @@ async function sealedDesk() {
  * Run the wire against a stand-in bridge frame.
  *
  * :param t: The test context, which restores the globals.
- * :param options: {calls, hidden: action names not to share, announceFrom: the origin the
- *   frame reports, clock: called once the frame exists}.
+ * :param options: {calls} and the options of standInBridge().
  * :return: A promise of {report, received: the messages the bridge side got}.
  */
-async function handshake(t, { calls, hidden = [], announceFrom = PEER_BASE, clock } = {}) {
-  const registry = await registryWith(registerBridge, { base: `${PEER_BASE}/bridge`, network: "harborquote" });
-  const shared = [...registry.entries.values()].filter(entry => entry.availability === "bridge" && entry.callerOrigins.includes("*") && !hidden.includes(entry.name));
-  const received = [];
-  const listeners = new Set();
-  let port;
-  const contentWindow = {
-    postMessage(message, targetOrigin, [transferred]) {
-      assert.equal(targetOrigin, PEER_BASE, "the port is handed to the peer's origin only");
-      port = transferred;
-      port.onmessage = async ({ data }) => {
-        received.push(data);
-        if (data.type === "catalog") {
-          port.postMessage({ id: data.id, ok: true, value: shared.map(({ name, effect }) => ({ name, effect })) });
-          return;
-        }
-        try {
-          const entry = shared.find(candidate => candidate.name === data.name);
-          validateData(entry.inputSchema, data.args);
-          port.postMessage({ id: data.id, ok: true, value: JSON.parse(JSON.stringify(await entry.execute(data.args))) });
-        } catch (error) {
-          port.postMessage({ id: data.id, ok: false, error: error.message });
-        }
-      };
-    },
-  };
-  const win = { addEventListener: (type, listener) => listeners.add(listener), removeEventListener: (type, listener) => listeners.delete(listener) };
-  const document = {
-    createElement: () => ({
-      contentWindow,
-      remove: () => port?.close(),
-      set src(url) {
-        assert.equal(url, BRIDGE_URL);
-        setImmediate(() => {
-          for (const listener of [...listeners]) {
-            listener({ source: contentWindow, origin: announceFrom, data: { protocol: "nsdeploy-actions-v1", type: "ready" } });
-          }
-          clock?.();
-        });
-      },
-    }),
-    body: { append: () => {} },
-  };
-  const before = { window: globalThis.window, document: globalThis.document };
-  Object.assign(globalThis, { window: win, document });
-  t.after(() => Object.assign(globalThis, before));
-  const report = await CrossOriginWire.run({ bridgeUrl: BRIDGE_URL, calls });
-  assert.equal(listeners.size, 0, "every message listener is removed");
-  return { report, received };
+async function handshake(t, { calls, ...options }) {
+  const bridge = await standInBridge(t, options);
+  const report = await CrossOriginWire.run({ bridgeUrl: bridge.url, calls });
+  assert.equal(bridge.listeners.size, 0, "every message listener is removed");
+  return { report, received: bridge.received };
 }
 
 const sentBy = report => report.frames.filter(frame => frame.direction === "sent").map(frame => frame.data);

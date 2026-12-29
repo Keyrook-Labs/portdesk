@@ -7,6 +7,7 @@ import { CustomsEngine } from "./customs-engine.js";
 import { CustomsSeal } from "./seal.js";
 import { Digest } from "./digest.js";
 import { FxRates } from "./fx-rates.js";
+import { SlyGuard } from "./sly-guard.js";
 
 /**
  * Browser-local private values, kept out of every action result.
@@ -706,6 +707,9 @@ export class App {
     partnerPage: () => (typeof document !== "undefined" && document.getElementById?.("harborquote-link")?.href) || "http://localhost:8081/",
   });
 }
+
+// Every message this page posts to a partner is checked against this desk's private values.
+SlyGuard.protect(App.page);
 
 // Render only in a browser. Node tests import this module without a page.
 if (typeof window !== "undefined" && typeof document !== "undefined" && document.body) {
