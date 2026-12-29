@@ -620,6 +620,8 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
 .audit-chip-host { font: 400 10.5px/1 var(--mono); color: var(--ink-3); }
 .audit-chip[aria-pressed="true"] { border-color: var(--teal); border-top-color: var(--teal); background: var(--wash-teal); }
 .audit-summary { display: flex; gap: 14px; align-items: baseline; margin: 12px 0 8px; }
+.audit-compare-bar { margin-top: 8px; }
+.audit-compare-summary { align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--card); border: 1px solid var(--rule-strong); border-top: 2px solid var(--ink); border-radius: 2px; }
 .audit-score { font: 600 30px var(--mono); }
 .audit-table td { font-size: 12px; }
 .status { font: 600 10px/1 var(--mono); padding: 3px 6px; border-radius: 2px; letter-spacing: 0.06em; }

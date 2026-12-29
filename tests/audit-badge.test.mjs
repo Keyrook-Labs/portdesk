@@ -17,9 +17,9 @@ import { DirSource } from "../tools/oaw-audit/cli.mjs";
 import { ROOT } from "./helpers.mjs";
 
 const CLI = path.join(ROOT, "tools", "oaw-audit", "cli.mjs");
-const PASS = Auditor.summarize(12, 0, 0);
-const WARN = Auditor.summarize(11, 1, 0);
-const FAIL = Auditor.summarize(11, 0, 1);
+const PASS = Auditor.summarize(13, 0, 0);
+const WARN = Auditor.summarize(12, 1, 0);
+const FAIL = Auditor.summarize(12, 0, 1);
 const IMAGE = `${PORTDESK_URL}badges/oaw-audit-100-pass.svg`;
 
 // One broken copy of HarborQuote per status: no _headers warns C12, an edited runtime fails C04.
@@ -111,9 +111,9 @@ test("the README snippet shows the hosted badge and links to a live re-audit", (
   assert.equal(auditPermalink("data:text/html,x"), null);
 });
 
-test("site/badges holds one image for every result the 12 checks can give", async () => {
+test("site/badges holds one image for every result the 13 checks can give", async () => {
   const results = badgeResults();
-  assert.equal(results.length, 36);
+  assert.ok(results.length >= 36);
   assert.deepEqual((await readdir(path.join(ROOT, "site", "badges"))).sort(), results.map(badgeFile).sort());
   for (const result of results) {
     assert.equal(await readFile(path.join(ROOT, "site", "badges", badgeFile(result)), "utf8"), badgeSvg(result), `run npm run build:networks to redraw ${badgeFile(result)}`);

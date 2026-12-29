@@ -8,7 +8,7 @@
 //   --skill  Use the builder from another copy of the skill, such as a fresh checkout of
 //            cognizant-ai-labs/agentic-web. The default is the unchanged copy in vendor/.
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { signSources } from "./sign-attestations.mjs";
@@ -58,7 +58,7 @@ export async function syncAuditor() {
  *
  * :return: Report summaries with distinct badge file names.
  */
-export function badgeResults(checks = 12) {
+export function badgeResults(checks = 13) {
   const results = new Map();
   for (let pass = 0; pass <= checks; pass += 1) {
     for (let warn = 0; pass + warn <= checks; warn += 1) {
@@ -76,7 +76,14 @@ export function badgeResults(checks = 12) {
 export async function writeBadges() {
   const target = path.join(ROOT, "site", "badges");
   await mkdir(target, { recursive: true });
-  for (const result of badgeResults()) {
+  const results = badgeResults();
+  const keep = new Set(results.map(badgeFile));
+  for (const existing of await readdir(target)) {
+    if (existing.endsWith(".svg") && !keep.has(existing)) {
+      await rm(path.join(target, existing), { force: true });
+    }
+  }
+  for (const result of results) {
     await writeFile(path.join(target, badgeFile(result)), badgeSvg(result));
   }
 }

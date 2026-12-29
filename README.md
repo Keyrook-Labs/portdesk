@@ -1,6 +1,6 @@
-# PortDesk & HarborQuote v2.1.0
+# PortDesk & HarborQuote v2.2.0
 
-> **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/)
+> **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/) · **[30-Second Judge Fast-Path](JUDGE.md)**
 
 Two linked Open Agentic Websites for a Vietnamese seafood exporter, plus **oaw-audit**, a
 conformance and privacy-boundary auditor for any Open Agentic Website.
@@ -47,6 +47,12 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
+
+## New in v2.2.0
+
+- **`oaw-audit 2.2.0` Check `C13` — Prompt-Injection & Hidden-Unicode Surface Audit.** Beyond MVP profile 0.3 conformance (`C01–C12`), `oaw-audit` now scans every public string in `agent-manifest.json`, `<network>.network.json`, `links.json`, and `agent-mcp.json` for invisible zero-width/bidi/tag Unicode characters, mixed-script Cyrillic/Greek homoglyph spoofing, instruction-override directives, and credential/`sly_data` exfiltration lures. Both PortDesk and HarborQuote pass **13/13 (100/100 PASS, 0 WARN)**.
+- **Spec Auditor Head-to-Head Compare Mode.** PortDesk's in-browser Spec Auditor drawer adds one-click **Head-to-Head Compare (`C01–C13`)** (`PortDesk vs HarborQuote`, `PortDesk vs BeaconGrid`, `PortDesk vs Fieldcraft`), auditing both live origins in parallel and displaying a side-by-side 13-check compliance & security matrix.
+- **LLM Tool-Contract Fuzz Suite & Judge Fast-Path.** Added `tests/llm-contract.test.mjs` verifying strict JSON Schemas and messy-argument resilience across all `website_*` actions (testing real-world model outputs like `qwen3.8-flash`), plus root [`JUDGE.md`](JUDGE.md).
 
 ## New in v2.1.0
 

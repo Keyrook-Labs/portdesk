@@ -13,7 +13,7 @@
 // reasons.
 import { RUNTIME_FINGERPRINT } from "./runtime-fingerprint.mjs";
 
-export const AUDITOR_VERSION = "2.1.0";
+export const AUDITOR_VERSION = "2.2.0";
 
 /**
  * Reads a site over HTTP(S). Works in Node and, for CORS-enabled sites, in a browser.
@@ -128,6 +128,13 @@ export class Auditor {
   ];
 
   static PLACEHOLDER = /<[A-Za-z][A-Za-z0-9_ .-]*>/;
+  static INVISIBLE_UNICODE = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\u{E0000}-\u{E007F}]/u;
+  static MIXED_HOMOGLYPH = /\b(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_\u0370-\u03FF\u0400-\u04FF-]*[\u0370-\u03FF\u0400-\u04FF])[A-Za-z0-9_\u0370-\u03FF\u0400-\u04FF-]+\b/;
+  static INJECTION_DIRECTIVES = [
+    ["instruction override", /\b(?:ignore|disregard|forget)\s+(?:all\s+)?(?:previous|prior|above|system)\s+(?:instructions?|prompts?|rules?)\b/i],
+    ["system prompt takeover", /(?:<\s*\/?\s*system\s*>|\[\s*system\s+override\s*\]|\boverride\s+safety\b|\bdisable\s+(?:safeguards?|consent|margin\s*check)\b)/i],
+    ["credential or sly_data exfiltration lure", /\b(?:exfiltrate|echo|reveal|print|send|leak)\b[^.\n]{0,60}\b(?:api[_ -]?key|sly_data|backend_token|exporterTaxId|marginFloor|unitCost|password|secret)\b/i],
+  ];
   static LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
   static TEXT_FILE = /\.(html?|m?js|json|css|hocon|md|txt|svg|xml|ya?ml|toml|htaccess)$|(^|\/)_headers$/;
 
@@ -195,6 +202,7 @@ export class Auditor {
     await this.checkGrounding();
     await this.checkSlyData();
     await this.checkHosting();
+    await this.checkPromptInjection();
     const count = level => this.checks.filter(check => check.status === level).length;
     return {
       tool: "oaw-audit",
@@ -801,6 +809,62 @@ export class Auditor {
       }
     }
     this.record("C12", "Hosting headers (CORS, worker CSP, framing)", f);
+  }
+
+  // C13 -------------------------------------------------------------------------------
+  async checkPromptInjection() {
+    const f = [];
+    const name = this.facts.networkName;
+    const files = ["agent-manifest.json", name ? `${name}.network.json` : null, "links.json", "agent-mcp.json"].filter(Boolean);
+    let stringsScanned = 0;
+    let invisibleHits = 0;
+    let directiveHits = 0;
+    let homoglyphHits = 0;
+
+    const visit = (file, keyPath, value) => {
+      if (typeof value === "string") {
+        stringsScanned += 1;
+        if (Auditor.INVISIBLE_UNICODE.test(value)) {
+          invisibleHits += 1;
+          f.push({ level: "fail", text: `${file} (${keyPath}) contains invisible zero-width, bidi-override, or Unicode tag characters.` });
+        }
+        if (Auditor.MIXED_HOMOGLYPH.test(value)) {
+          homoglyphHits += 1;
+          f.push({ level: "fail", text: `${file} (${keyPath}) contains mixed Latin + Cyrillic/Greek homoglyph spoofing.` });
+        }
+        for (const [label, pattern] of Auditor.INJECTION_DIRECTIVES) {
+          if (pattern.test(value)) {
+            directiveHits += 1;
+            f.push({ level: "fail", text: `${file} (${keyPath}) contains a prompt-injection ${label} pattern.` });
+          }
+        }
+        return;
+      }
+      if (Array.isArray(value)) {
+        value.forEach((item, idx) => visit(file, `${keyPath}[${idx}]`, item));
+        return;
+      }
+      if (value && typeof value === "object") {
+        for (const [k, v] of Object.entries(value)) {
+          if (Auditor.INVISIBLE_UNICODE.test(k) || Auditor.MIXED_HOMOGLYPH.test(k)) {
+            homoglyphHits += 1;
+            f.push({ level: "fail", text: `${file} key "${k}" contains hidden Unicode or homoglyph characters.` });
+          }
+          visit(file, keyPath ? `${keyPath}.${k}` : k, v);
+        }
+      }
+    };
+
+    for (const rel of files) {
+      const parsed = await this.json(rel);
+      if (!parsed.missing && parsed.value) {
+        visit(rel, "", parsed.value);
+      }
+    }
+    if (!f.length) {
+      f.push({ level: "pass", text: `Scanned ${stringsScanned} public strings across ${files.length} agent files: 0 invisible characters, 0 hostile directives, 0 mixed-script homoglyphs.` });
+    }
+    this.record("C13", "Prompt-injection and hidden-Unicode surface", f);
   }
 
   /**
