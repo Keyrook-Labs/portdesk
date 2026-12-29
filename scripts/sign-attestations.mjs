@@ -31,14 +31,15 @@ export const PUBLISHERS = {
 };
 
 // What another site's agent reads (manifest, network and its source, discovery files) and
-// what it runs (site actions, the bridge and every module the bridge imports). The official
-// runtime/ is not listed: oaw-audit check C04 compares it with the published runtime.
+// what it runs (site actions, the bridge and every module the bridge imports).
+// PortDesk also attests the customs seal and drill modules. The official runtime/ is
+// not listed: oaw-audit check C04 compares it with the published runtime.
 const COMMON = [
   "agent-manifest.json", "links.json", "agent-mcp.json", ".well-known/nsdeploy.json", ".well-known/nsdeploy-agent.json",
   "site-actions.js", "bridge/agent-manifest.json", "bridge/bridge-actions.js", "digest.js",
 ];
 export const SUBJECTS = {
-  portdesk: [...COMMON, "portdesk.network.json", "portdesk.hocon", "customs-data.js", "customs-engine.js", "fx-rates.js"],
+  portdesk: [...COMMON, "portdesk.network.json", "portdesk.hocon", "customs-data.js", "customs-engine.js", "fx-rates.js", "seal.js", "seal-tamper.js"],
   harborquote: [...COMMON, "harborquote.network.json", "harborquote.hocon", "freight-engine.js", "quote-actions.js", "quote-desk.js"],
 };
 
@@ -132,10 +133,10 @@ export async function signAndReport(options) {
 }
 
 /**
- * Sign site/ and peer/.
+ * Sign the requested source sites, or both by default.
  */
-export async function signSources() {
-  for (const { folder, network, sites } of SOURCE_SITES) {
+export async function signSources(sources = SOURCE_SITES) {
+  for (const { folder, network, sites } of sources) {
     await signAndReport({ dir: path.join(ROOT, folder), network, sites });
   }
 }

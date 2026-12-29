@@ -218,6 +218,11 @@
               <button type="button" id="cert-file-button" class="button-outline small">Verify a certificate (.json)</button>
             </div>
             <div id="cert-check-result" class="cert-check-result" role="status" aria-live="polite"></div>
+            <div class="row byte-drill-actions">
+              <button type="button" id="byte-drill-button" class="button-crimson small" aria-controls="byte-drill-result">Simulate 1-Byte Seal Tamper</button>
+            </div>
+            <section id="byte-drill-result" class="byte-drill" aria-labelledby="byte-drill-heading" hidden></section>
+            <p id="byte-drill-status" class="form-error" role="status"></p>
             <div id="tamper-lab" class="tamper-lab" hidden></div>
             <p id="tamper-announce" class="visually-hidden" role="status"></p>
           </div>

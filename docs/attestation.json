@@ -11,7 +11,7 @@
   "sites": [
     "https://keyrook-labs.github.io/portdesk/"
   ],
-  "issuedAt": "2026-12-29T14:09:41.196Z",
+  "issuedAt": "2026-12-29T22:27:44.090Z",
   "publicKeyJwk": {
     "crv": "P-256",
     "kty": "EC",
@@ -73,9 +73,17 @@
       "sha256": "f8347aab15bff91896277a21f8e2acf515214e4e16457005dfb42d91ff1a3123"
     },
     {
+      "path": "seal-tamper.js",
+      "sha256": "748ae3d5dded0bbd6271aa9bf74be960f8e267694b6a7f566814d3f9170f9434"
+    },
+    {
+      "path": "seal.js",
+      "sha256": "f926f874980fc7c17093a3bf356564a7e0c5ef07fb77455477dc3baed411ac7f"
+    },
+    {
       "path": "site-actions.js",
       "sha256": "11c9aa6b2c82121109eddc27cd78f4b09c06075d93491d84a0dea8bde9c787e8"
     }
   ],
-  "signature": "dcUpWuLPso1JWn9EqJnM2l9fstkphESf4i7TelvYNxsT0rDXv7Hee_SWaOu_y_Cmeyuf72eoC9DpZU9K5VETiQ"
+  "signature": "uH-JGD1NYO_n1Ufy6SWAnZCtni92W3aiGFtcyIWoQE_uWJUWfY8dBJGJ5bIWG1d5m_Uf1A2AYn7C9qYiO0KdrQ"
 }

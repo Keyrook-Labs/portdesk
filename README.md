@@ -1,4 +1,4 @@
-# PortDesk & HarborQuote v2.2.0
+# PortDesk v2.3.0 & HarborQuote
 
 > **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/) · **[30-Second Judge Fast-Path](JUDGE.md)**
 
@@ -37,7 +37,7 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 - **Publisher attestation.** Both sites sign their agent files with ECDSA P-256. A header
   pill verifies the signature in your browser, and BeaconGrid's prober scores both hosted
   builds 100/100 **Attested** ([details](#publisher-attestation)).
-- **oaw-audit** (`tools/oaw-audit/`) runs 12 checks on a local folder or a live URL,
+- **oaw-audit** (`tools/oaw-audit/`) runs 13 checks on a local folder or a live URL,
   validating against the Open Agentic Web reference runtime and action-bridge profile
   ([MVP 0.3](#mvp-profile-03-conformance)). PortDesk also runs it in the browser from
   its **Spec Auditor** drawer, with one-click chips for PortDesk, HarborQuote
@@ -47,6 +47,11 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
+
+## New in v2.3.0 · Open Agentic Web Challenge Wave 14
+
+- In **Seal**, select **Simulate 1-Byte Seal Tamper**. On a draft, PortDesk signs an in-memory snapshot with a one-use key. On a sealed filing, it copies the existing certificate. The drill flips one UTF-8 byte in the signed payable total, then shows the exact byte offset and the failed SHA-256 commitment and ECDSA P-256 checks. **Restore Verified Seal** reruns both checks against the original. Both certificate copies are scanned for private `sly_data` fields.
+- The published PortDesk and HarborQuote sites passed Cognizant Stage 1 and the scripted headless Chrome checks on December 30, 2026. [Official conformance transcripts](CONFORMANCE.md)
 
 ## New in v2.2.0
 
@@ -368,7 +373,7 @@ profile, as the agentify-website skill builds it. C04 and C05 compare `runtime/`
 bridge page with those references. MVP 0.3 itself allows other runtimes, so a site that
 fails only C04 or C05 may still conform to the specification.
 
-Both sites pass every check: `PASS · score 100/100 · 12 pass, 0 warn, 0 fail`.
+Both sites pass all 13 checks with a score of 100/100, 0 WARN and 0 FAIL.
 
 | Check | What it verifies | PortDesk | HarborQuote |
 | --- | --- | --- | --- |
@@ -384,7 +389,8 @@ Both sites pass every check: `PASS · score 100/100 · 12 pass, 0 warn, 0 fail`.
 | C10 | Grounding rules and sample-query parity | PASS | PASS |
 | C11 | `sly_data` privacy boundary: every agent and REST tool | PASS | PASS |
 | C12 | Hosting headers (CORS, worker CSP, framing) | PASS | PASS |
-| | **Total** | **12/12** | **12/12** |
+| C13 | Prompt-injection and hidden-Unicode surface scan | PASS | PASS |
+| | **Total** | **13/13** | **13/13** |
 
 On the local build, C09 adds a note that `http://localhost:8081/harborquote` works only on
 this machine. `npm run build:pages` replaces it with the hosted https URL.
@@ -392,11 +398,12 @@ this machine. `npm run build:pages` replaces it with the hosted https URL.
 ## Verify
 
 ```sh
-npm run verify        # official builder --check, four strict audits, and all 162 tests
+npm run verify        # official builder --check, four strict audits, and all tests
 npm test              # tests only, including every attestation's digests and signature
 npm audit --omit=dev  # audit production dependencies with the checked-in lockfile
 npm run sign          # re-sign site/ and peer/ after editing an attested file
 npm run build:pages   # rebuild docs/ for GitHub Pages
+npm run build:pages -- --portdesk-only  # rebuild PortDesk and retain the bundled peer
 ```
 
 Set `OFFICIAL_SKILL_DIR=<agentic-web>/skills/agentify-website` to also compare the vendored

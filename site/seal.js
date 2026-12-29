@@ -10,7 +10,11 @@
 import { Digest } from "./digest.js";
 
 // Names that belong to the confidential ledger (sly_data). None may appear in a bundle.
-const PRIVATE_KEYS = new Set(["taxId", "commitmentNonce", "unitCosts", "unitCostCents", "minMarginPct", "minMarginBp", "sly_data", "margin", "private_margin_check", "private_seal_ledger"]);
+const PRIVATE_KEYS = new Set([
+  "taxId", "commitmentNonce", "unitCosts", "unitCostCents", "minMarginPct", "minMarginBp",
+  "sly_data", "margin", "private_margin_check", "private_seal_ledger",
+  "wholesaleCostUsd", "exporterTaxId", "targetMarginPct", "supplierName",
+]);
 
 /**
  * Signs and verifies customs seals with crypto.subtle.
@@ -153,10 +157,14 @@ export class CustomsSeal {
     if (digest !== certificate.manifestDigest) {
       return { valid: false, reason: "The manifest digest does not match: the manifest changed after sealing." };
     }
-    const { signature, ...payload } = certificate;
     const publicKey = await subtle.importKey("jwk", { ...certificate.publicKey, ext: true }, CustomsSeal.ALGORITHM, false, ["verify"]);
-    const ok = await subtle.verify(CustomsSeal.SIGN, publicKey, CustomsSeal.fromBase64url(signature), new TextEncoder().encode(Digest.canonical(payload)));
+    const ok = await CustomsSeal.verifySignature(certificate, publicKey, subtle);
     return ok ? { valid: true, reason: "Signature valid: ECDSA P-256 over SHA-256." } : { valid: false, reason: "The signature does not verify with the certificate's public key." };
+  }
+
+  // Check the supplied commitment in the signed certificate envelope.
+  static verifySignature({ signature, ...payload }, publicKey, subtle) {
+    return subtle.verify(CustomsSeal.SIGN, publicKey, CustomsSeal.fromBase64url(signature), new TextEncoder().encode(Digest.canonical(payload)));
   }
 
   /**
@@ -293,10 +301,10 @@ export class CustomsSeal {
         return { valid: false, code: "key-mismatch", filingId, reason: "The SPKI public key does not match the signed JWK public key." };
       }
     }
-    const payload = { algorithm: cert.algorithm, filingId, manifestDigest: cert.manifestDigest, signedAt: cert.signedAt, publicKey: jwk };
+    const signed = { algorithm: cert.algorithm, filingId, manifestDigest: cert.manifestDigest, signedAt: cert.signedAt, publicKey: jwk, signature: cert.signature };
     let ok = false;
     try {
-      ok = await subtle.verify(CustomsSeal.SIGN, publicKey, CustomsSeal.fromBase64url(cert.signature), new TextEncoder().encode(Digest.canonical(payload)));
+      ok = await CustomsSeal.verifySignature(signed, publicKey, subtle);
     } catch (error) {
       ok = false;
     }

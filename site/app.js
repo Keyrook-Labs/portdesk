@@ -702,20 +702,27 @@ export class ClearanceDesk {
    * :return: Plain JSON.
    */
   sealedManifest(declarant, nonce) {
+    const commitment = Digest.sha256Hex(`portdesk-tax-id-v1\n${this.vault.values.taxId}\n${nonce}`);
+    return this.publicManifest(declarant, commitment);
+  }
+
+  // A draft drill uses the same public filing layout without reading the vault.
+  publicManifest(declarant, taxIdCommitment) {
     const computed = CustomsEngine.compute(this.filing);
     const lane = CustomsData.DESTINATIONS[this.filing.destination];
+    const freightQuoteToken = this.filing.freightQuote?.token ?? null;
     return {
       schema: "portdesk-preclearance-v1",
       dataset: CustomsData.DATASET,
       exporter: CustomsData.EXPORTER.name,
-      exporterTaxIdCommitment: Digest.sha256Hex(`portdesk-tax-id-v1\n${this.vault.values.taxId}\n${nonce}`),
+      ...(taxIdCommitment === undefined ? {} : { exporterTaxIdCommitment: taxIdCommitment }),
       declarant: declarant,
       lane: { origin: CustomsData.EXPORTER.originPort, destination: lane.port, country: this.filing.destination },
       incoterm: this.filing.incoterm,
       claimPreference: this.filing.claimPreference,
       lines: computed.lines.map(line => ({ sku: line.sku, hsCode: line.hsCode, quantity: line.quantity, customsValueCents: line.goodsValueCents, dutyCents: line.dutyCents })),
-      freightQuoteToken: this.filing.freightQuote.token,
-      freightQuoteProvenance: this.quoteProvenance(this.filing.freightQuote.token),
+      freightQuoteToken,
+      freightQuoteProvenance: this.quoteProvenance(freightQuoteToken),
       documents: this.documents().map(doc => doc.id),
       totals: { goodsValueCents: computed.goodsValueCents, dutiesCents: computed.dutiesCents, feesCents: computed.feesCents, importVatCents: computed.importVatCents, totalPayableCents: computed.totalPayableCents, totalPayable: computed.totalPayable },
     };

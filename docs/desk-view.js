@@ -106,6 +106,7 @@ export class DeskView {
     $("vault-edit").addEventListener("click", DeskView.openVault);
     // Any downloaded certificate can be checked here, before or after sealing.
     $("cert-file-button").addEventListener("click", () => $("cert-file").click());
+    $("byte-drill-button").addEventListener("click", () => DeskView.runByteDrill());
     $("cert-file").addEventListener("change", async event => {
       const [file] = event.target.files;
       if (file) {
@@ -140,6 +141,7 @@ export class DeskView {
     DeskView.renderFirewall(state);
     DeskView.renderSealBand(state);
     DeskView.renderSeal(state);
+    DeskView.syncByteDrill();
     DeskView.syncTamperLab();
     DeskView.renderJourney(state);
     // Sealing makes open guidance for the earlier steps out of date.
@@ -1090,6 +1092,96 @@ export class DeskView {
       DeskView.syncTamperLab();
     }
     return check;
+  }
+
+  static syncByteDrill() {
+    const drill = DeskView.byteDrill;
+    const { sealed, filing, version } = DeskView.desk;
+    if (drill && (drill.source !== (sealed || filing) || drill.version !== version)) {
+      DeskView.byteDrill = null;
+      $("byte-drill-button").disabled = false;
+      $("byte-drill-result").hidden = true;
+      $("byte-drill-result").replaceChildren();
+      $("byte-drill-status").textContent = "";
+    }
+  }
+
+  static async runByteDrill(restore = false) {
+    DeskView.syncByteDrill();
+    const desk = DeskView.desk;
+    const button = $("byte-drill-button");
+    if (button.disabled || (restore && !DeskView.byteDrill?.result)) {
+      return;
+    }
+    const drill = restore ? DeskView.byteDrill : { source: desk.sealed || desk.filing, version: desk.version };
+    const panel = $("byte-drill-result");
+    const status = $("byte-drill-status");
+    DeskView.byteDrill = drill;
+    button.disabled = true;
+    panel.hidden = true;
+    panel.replaceChildren();
+    status.textContent = "";
+    try {
+      if (restore) {
+        drill.check = await SealTamper.checkByteCopy(drill.result.original, desk.subtle);
+        if (!drill.check.commitmentMatches || !drill.check.signatureValid) {
+          throw new Error("The original certificate failed verification.");
+        }
+      } else {
+        drill.result = await SealTamper.runByteDrill(desk);
+        drill.check = drill.result.changed;
+      }
+      DeskView.syncByteDrill();
+      if (DeskView.byteDrill === drill) {
+        DeskView.renderByteDrill(drill, restore);
+      }
+    } catch (error) {
+      DeskView.syncByteDrill();
+      if (DeskView.byteDrill === drill) {
+        status.textContent = `Seal drill unavailable. ${error.message}`;
+      }
+    } finally {
+      if (DeskView.byteDrill === drill) {
+        button.disabled = false;
+        if (panel.hidden) {
+          button.focus({ preventScroll: true });
+        }
+      }
+    }
+  }
+
+  static renderByteDrill(drill, restored) {
+    const { result, check } = drill;
+    const { change, clean, ephemeral, original } = result;
+    const panel = $("byte-drill-result");
+    const byteLabel = byte => `${String.fromCharCode(byte)} (0x${byte.toString(16).padStart(2, "0")})`;
+    const verdict = restored
+      ? "SEAL VERIFIED · ECDSA P-256 CUSTOMS SEAL INTACT"
+      : "TAMPER DETECTED · ECDSA P-256 CUSTOMS SEAL INVALID";
+    panel.classList.toggle("restored", restored);
+    panel.replaceChildren(...[
+      h("header", { class: "tamper-head" },
+        h("h3", { id: "byte-drill-heading" }, "1-Byte Customs Seal Tamper Drill"),
+        h("span", { class: "mono" }, ephemeral ? SealTamper.DRILL_NOTE : `${original.certificate.filingId} · in-tab copy`)),
+      h("p", { class: "byte-verdict mono", tabindex: -1 }, verdict),
+      restored ? null : h("dl", { class: "byte-diff mono" },
+        h("dt", {}, "Signed field"), h("dd", {}, change.field),
+        h("dt", {}, "UTF-8 byte offset"), h("dd", {}, `${change.offset} (zero-based)`),
+        h("dt", {}, "Original byte"), h("dd", {}, h("del", {}, byteLabel(change.before))),
+        h("dt", {}, "Tampered byte"), h("dd", {}, h("ins", {}, byteLabel(change.after)))),
+      h("dl", { class: "byte-diff" },
+        h("dt", {}, "SHA-256 commitment"), h("dd", {}, check.commitmentMatches ? "Matches" : "Mismatch"),
+        h("dt", {}, "ECDSA P-256 signature"), h("dd", {}, check.signatureValid ? "Verified" : "Rejected")),
+      h("dl", { class: "tamper-hashes mono" },
+        h("dt", {}, "Committed"), h("dd", {}, DeskView.digest(check.committed, check.recomputed)),
+        h("dt", {}, "Recomputed"), h("dd", {}, DeskView.digest(check.recomputed, check.committed))),
+      !restored && clean.signatureValid && clean.commitmentMatches
+        ? h("p", { class: "fine" }, "The original certificate passed both checks.") : null,
+      h("p", { class: "byte-privacy" }, "0 private sly_data fields in either certificate JSON"),
+      restored ? null : h("button", { type: "button", class: "button-outline small", id: "byte-drill-restore", onclick: () => DeskView.runByteDrill(true) }, "Restore Verified Seal"),
+    ].filter(Boolean));
+    panel.hidden = false;
+    panel.querySelector(".byte-verdict").focus();
   }
 
   /**

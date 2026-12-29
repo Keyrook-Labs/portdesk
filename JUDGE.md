@@ -1,4 +1,4 @@
-# PortDesk & HarborQuote v2.2.0 — 30-Second Judge Fast-Path
+# PortDesk v2.3.0 & HarborQuote — 30-Second Judge Fast-Path
 
 **Live Two-Origin HTTPS Demo (0 API key required for every proof below):**
 - **PortDesk (`github.io`):** https://keyrook-labs.github.io/portdesk/
@@ -13,5 +13,9 @@
 | **5** | Switch back to **Exporter Declarant** → click **Test Injection Guard** | Poisoned HarborQuote reply loaded with zero-width/bidi/tag Unicode and prompt-injection directives is screened: **`INJECTION BLOCKED · 0 filing fields mutated · 0 private bytes leaked`**. |
 | **6** | Click **Verify HarborQuote via BeaconGrid (3rd Origin)** → **Approve** | Live 3-origin verification (`PortDesk` → `BeaconGrid` → `HarborQuote`) with dual-origin consent and ECDSA P-256 verification. |
 | **7** | Click **Spec Auditor** (top right) → **PortDesk vs HarborQuote** | Community tool **`oaw-audit 2.2.0`** audits both live origins across all **13 checks** (`C01–C12` MVP 0.3 conformance + **`C13` prompt-injection & hidden-Unicode surface scan**) — **100/100 PASS**. |
+
+In the **v2.3.0 build**, open **Seal** and click **Simulate 1-Byte Seal Tamper**. The card shows the original and changed byte, both failed Web Crypto checks and the privacy scan. **Restore Verified Seal** verifies the original. The drill runs from a draft in one click.
+
+Both published sites passed the December 30, 2026 Stage 1 and headless Chrome scripted checks. [Official conformance transcripts](CONFORMANCE.md)
 
 **Live BYOK Neuro SAN Chat:** Open **AI model settings** under **Ask PortDesk**, connect Mozilla Otari, OpenRouter, OpenAI, or Anthropic, and ask *"Quote ocean freight to Rotterdam and preview the clearance filing."*

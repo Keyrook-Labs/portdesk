@@ -5,8 +5,9 @@ import { webcrypto } from "node:crypto";
 import test from "node:test";
 import { ClearanceDesk } from "../site/app.js";
 import { CustomsEngine } from "../site/customs-engine.js";
+import { Digest } from "../site/digest.js";
 import { SealTamper } from "../site/seal-tamper.js";
-import { exportCertificateBundle } from "../site/seal.js";
+import { CustomsSeal, exportCertificateBundle } from "../site/seal.js";
 import { fixedClock, readyToSeal } from "./helpers.mjs";
 
 const subtle = webcrypto.subtle;
@@ -14,7 +15,7 @@ const subtle = webcrypto.subtle;
 async function sealedBundle() {
   const desk = new ClearanceDesk({ clock: fixedClock, subtle });
   const preview = readyToSeal(desk);
-  const receipt = await desk.sealCustomsFiling({ expectedVersion: preview.version, expectedTotalPayableUsd: preview.totalPayableUsd, declarantName: "Nguyen Thi Lan" });
+  const receipt = await desk.sealCustomsFiling({ expectedVersion: preview.version, expectedTotalPayableUsd: preview.totalPayableUsd, declarantName: "Nguyễn Thị Lan" });
   assert.equal(receipt.ok, true, receipt.reason);
   return { desk, bundle: await exportCertificateBundle(desk.sealed, subtle) };
 }
@@ -68,5 +69,123 @@ test("a manifest with no freight quote has nothing to tamper with", async () => 
     const manifest = { ...bundle.manifest, freightQuoteToken: token };
     assert.equal(SealTamper.freightCents(manifest), null);
     assert.throws(() => SealTamper.tamper({ ...bundle, manifest }), /no freight quote/);
+  }
+});
+
+const privateFields = ["wholesaleCostUsd", "exporterTaxId", "targetMarginPct", "supplierName"];
+
+function assertPublicCopies({ original, tampered }) {
+  for (const bundle of [original, tampered]) {
+    assert.deepEqual(CustomsSeal.privateKeysIn(bundle), []);
+    const json = JSON.stringify(bundle);
+    for (const field of privateFields) {
+      assert.doesNotMatch(json, new RegExp(`\\b${field}\\b`));
+    }
+    assert.deepEqual(Object.keys(bundle.certificate.publicKey).sort(), ["crv", "kty", "x", "y"]);
+  }
+}
+
+test("a first click can sign and check an ephemeral draft without a quote or declarant", async () => {
+  const desk = new ClearanceDesk({ clock: fixedClock, subtle });
+  const filing = structuredClone(desk.filing);
+  const version = desk.version;
+  let changes = 0;
+  desk.subscribe(() => { changes += 1; });
+  const drill = await SealTamper.runByteDrill(desk);
+
+  assert.equal(drill.ephemeral, true);
+  assert.equal(drill.original.note, "in-tab drill only — filing unchanged");
+  assert.equal(drill.original.manifest.freightQuoteToken, null);
+  assert.equal(drill.original.manifest.exporterTaxIdCommitment, undefined);
+  assert.equal((await CustomsSeal.verifyBundle(drill.original, subtle)).valid, true);
+  assert.equal((await CustomsSeal.verifyBundle(drill.tampered, subtle)).code, "digest-mismatch");
+  assertPublicCopies(drill);
+  assert.deepEqual(desk.filing, filing);
+  assert.equal(desk.version, version);
+  assert.equal(desk.sealed, null);
+  assert.equal(desk.signingKey, null);
+  assert.equal(desk.lastPreview, null);
+  assert.equal(desk.sealing, false);
+  assert.equal(changes, 0);
+});
+
+test("a sealed filing changes by exactly one UTF-8 byte in the copy and both Web Crypto checks reject it", async () => {
+  const { desk, bundle } = await sealedBundle();
+  assert.match(bundle.manifest.declarant, /[^\x00-\x7f]/u, "fixture exercises UTF-8 byte offsets");
+  const sealed = structuredClone(desk.sealed);
+  const filing = structuredClone(desk.filing);
+  const realKey = desk.signingKey;
+  const version = desk.version;
+  const signatureResults = [];
+  const signedDigests = [];
+  const hashedPayloads = [];
+  desk.subtle = {
+    importKey: subtle.importKey.bind(subtle),
+    exportKey: subtle.exportKey.bind(subtle),
+    async digest(algorithm, data) {
+      assert.equal(algorithm, "SHA-256");
+      hashedPayloads.push(Buffer.from(data));
+      return subtle.digest(algorithm, data);
+    },
+    async verify(algorithm, key, signature, data) {
+      assert.equal(algorithm.name, "ECDSA");
+      assert.equal(algorithm.hash, "SHA-256");
+      assert.equal(key.algorithm.namedCurve, "P-256");
+      signedDigests.push(JSON.parse(Buffer.from(data)).manifestDigest);
+      const valid = await subtle.verify(algorithm, key, signature, data);
+      signatureResults.push(valid);
+      return valid;
+    },
+  };
+  const drill = await SealTamper.runByteDrill(desk);
+  const { original, tampered, change, clean, changed } = drill;
+  assert.equal(drill.ephemeral, false);
+  assert.deepEqual(original, bundle);
+  assert.notEqual(original.manifest, desk.sealed.manifest);
+  assert.deepEqual(tampered.certificate, original.certificate);
+  assert.deepEqual({ ...tampered, manifest: original.manifest }, original);
+
+  const before = Buffer.from(Digest.canonical(original.manifest));
+  const after = Buffer.from(Digest.canonical(tampered.manifest));
+  assert.equal(after.length, before.length);
+  assert.deepEqual([...before.keys()].filter(index => before[index] !== after[index]), [change.offset]);
+  assert.equal(change.field, "totals.totalPayableCents");
+  assert.equal(change.before, before[change.offset]);
+  assert.equal(change.after, after[change.offset]);
+  assert.equal(change.before ^ change.after, 1);
+  assert.equal(Math.abs(tampered.manifest.totals.totalPayableCents - original.manifest.totals.totalPayableCents), 1);
+  assert.deepEqual(hashedPayloads, [before, after]);
+  assert.deepEqual(signatureResults, [true, false]);
+  assert.deepEqual(signedDigests, [clean.recomputed, changed.recomputed]);
+  assert.deepEqual([clean.commitmentMatches, clean.signatureValid], [true, true]);
+  assert.deepEqual([changed.commitmentMatches, changed.signatureValid], [false, false]);
+  assert.equal(changed.committed, clean.committed);
+  assert.notEqual(changed.recomputed, clean.committed);
+  assert.deepEqual(await SealTamper.checkByteCopy(original, desk.subtle), clean);
+  assert.deepEqual(signatureResults, [true, false, true]);
+
+  assertPublicCopies(drill);
+  for (const copy of [original, tampered]) {
+    const json = JSON.stringify(copy);
+    assert.equal(json.includes(desk.vault.values.taxId), false);
+    assert.equal(json.includes(desk.sealed.commitmentNonce), false);
+  }
+  assert.equal(desk.version, version);
+  assert.equal(desk.signingKey, realKey);
+  assert.deepEqual(desk.filing, filing);
+  assert.deepEqual(desk.sealed, sealed);
+  assert.equal((await desk.verifySeal()).valid, true);
+});
+
+test("the drill refuses each private field at any depth in either certificate JSON", async () => {
+  const { desk } = await sealedBundle();
+  const { original, tampered } = await SealTamper.runByteDrill(desk);
+  for (const bundle of [original, tampered]) {
+    for (const field of privateFields) {
+      const nested = { ...bundle, evidence: [{ entry: { [field]: "withheld" } }] };
+      await assert.rejects(SealTamper.checkByteCopy(nested, subtle), /private ledger field/);
+      const inText = { ...bundle, note: `Hidden field: ${field}` };
+      await assert.rejects(SealTamper.checkByteCopy(inText, subtle), /private ledger field/);
+    }
   }
 });

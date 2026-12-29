@@ -798,6 +798,22 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
 .leak-col pre { flex: 1; margin: 0; padding: 7px 10px; overflow: auto; font-size: 11px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: var(--recess); }
 
 /* Seal tamper test ----------------------------------------------------------------- */
+.byte-drill-actions { margin-top: 10px; }
+.byte-drill { display: grid; justify-items: start; gap: 8px; margin-top: 9px; padding: 10px; border: 1px solid var(--rule); border-top: 3px double var(--crimson); background: var(--well); }
+.byte-drill.restored { border-top-color: var(--teal); }
+.byte-drill .tamper-head { width: 100%; }
+.byte-drill h3 { margin: 0; font: 600 15px/1.25 var(--serif); }
+.byte-drill p { margin: 0; }
+.byte-verdict { width: 100%; padding: 6px 8px; background: var(--wash-crimson); color: var(--crimson); font-size: 12px; font-weight: 700; }
+.restored .byte-verdict { background: var(--wash-teal); color: var(--emerald); }
+.byte-diff { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 2px 12px; margin: 0; font-size: 11.5px; }
+.byte-diff dt { color: var(--ink-3); }
+.byte-diff dd { margin: 0; overflow-wrap: anywhere; }
+.byte-diff del { color: var(--ink-3); }
+.byte-diff ins { color: var(--crimson); font-weight: 700; text-decoration: none; }
+.byte-drill .tamper-hashes { width: 100%; }
+.byte-privacy { color: var(--emerald); font-size: 11.5px; font-weight: 700; }
+#byte-drill-status:empty { display: none; }
 .tamper-lab { display: grid; gap: 7px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--rule-strong); }
 .tamper-lab p { margin: 0; }
 .tamper-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 8px; }

@@ -13,7 +13,7 @@
     "http://127.0.0.1:8080/",
     "http://localhost:8080/"
   ],
-  "issuedAt": "2026-12-29T13:59:13.057Z",
+  "issuedAt": "2026-12-29T22:27:43.848Z",
   "publicKeyJwk": {
     "crv": "P-256",
     "kty": "EC",
@@ -75,9 +75,17 @@
       "sha256": "bbdb833c7533187683c141bd36e2dbe1735653b2fbaae58760a47ae09511394b"
     },
     {
+      "path": "seal-tamper.js",
+      "sha256": "748ae3d5dded0bbd6271aa9bf74be960f8e267694b6a7f566814d3f9170f9434"
+    },
+    {
+      "path": "seal.js",
+      "sha256": "f926f874980fc7c17093a3bf356564a7e0c5ef07fb77455477dc3baed411ac7f"
+    },
+    {
       "path": "site-actions.js",
       "sha256": "11c9aa6b2c82121109eddc27cd78f4b09c06075d93491d84a0dea8bde9c787e8"
     }
   ],
-  "signature": "4H4PmK4SgNeruWif_bPSmw1KuLazFJsqkeiXDkCbF8-PU0-jFb5yY4im0s8wZvHAtrH3QtIcr6K2dkVzVPdNDA"
+  "signature": "HEBjJwJxcmVwEKDWOXu5juzchBIVd8UHiZOyA1wVbKOpChQCHqh7yRhhxWIHFZUBoCKuNe2E5F6P9mpj9dgh8Q"
 }
