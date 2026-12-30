@@ -65,3 +65,28 @@ test("PortDesk site includes Open Graph tags and join.html protocol link", async
   assert.match(html, /property="og:image"/);
   assert.match(html, /href="join\.html"/);
 });
+
+test("oaw-audit C02 rejects malformed non-string/null tool references per upstream agentic-web #420/#421", async () => {
+  const files = {
+    "agent-manifest.json": JSON.stringify({
+      brand: "BadRef",
+      networks: [{ name: "bad", hocon: "bad.network.json", front_man: "front" }],
+      actions: { agentTools: [] },
+    }),
+    "bad.network.json": JSON.stringify({
+      llm_config: { model_name: "gpt-4o-mini" },
+      tools: [{ name: "front", instructions: "ok", tools: [42, null, true] }],
+    }),
+  };
+  const mem = {
+    kind: "mem",
+    label: "mem://badref",
+    async read(rel) { return Object.hasOwn(files, rel) ? files[rel] : null; },
+    async bytes(rel) { return Object.hasOwn(files, rel) ? new TextEncoder().encode(files[rel]) : null; },
+    async list() { return null; },
+  };
+  const report = await Auditor.audit(mem);
+  const c02 = report.checks.find(c => c.id === "C02");
+  assert.equal(c02.status, "FAIL");
+  assert.ok(c02.findings.some(f => f.level === "fail" && /#420\/#421/.test(f.text)));
+});

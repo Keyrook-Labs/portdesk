@@ -351,6 +351,19 @@ export class Auditor {
     const front = byName.get(net.front_man);
     f.push({ level: front ? "pass" : "fail", text: `front agent ${net.front_man} ${front ? "is defined" : "is not in the network"}` });
     this.facts.front = front || null;
+    // Upstream agentic-web #420/#421: reject malformed non-string/non-descriptor tool references (e.g. null, 42, true).
+    const badRefs = [];
+    for (const agent of agents) {
+      if (!Array.isArray(agent.tools)) continue;
+      for (const ref of agent.tools) {
+        const validStr = typeof ref === "string" && ref.trim().length > 0;
+        const validObj = object(ref) && (typeof ref.name === "string" || typeof ref.url === "string" || typeof ref.server === "string");
+        if (!validStr && !validObj) badRefs.push(`${agent.name}:${JSON.stringify(ref)}`);
+      }
+    }
+    if (badRefs.length) {
+      f.push({ level: "fail", text: `Malformed tool reference(s) rejected per upstream agentic-web #420/#421: ${badRefs.slice(0, 4).join(", ")}` });
+    }
     f.push({ level: config.llm_config && config.llm_config.model_name ? "pass" : "fail", text: `llm_config.model_name is ${config.llm_config && config.llm_config.model_name ? config.llm_config.model_name : "missing (the runtime would send mock-1)"}` });
     const tools = (m.actions && m.actions.agentTools) || [];
     for (const action of tools) {
