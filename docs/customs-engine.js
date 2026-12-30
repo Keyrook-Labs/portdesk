@@ -659,4 +659,46 @@ export class CustomsEngine {
       ftaAgreement: fta.agreement,
     };
   }
+
+  /**
+   * Standard downside stress envelope (+10% FX / +20% freight surcharge) for blind compliance review.
+   * Uses strictly public filing data; never touches private sly_data.
+   */
+  static stressEnvelope(filing, fxSnapshot = FxRates.current) {
+    const s = CustomsEngine.stressTest(filing, { fxShockPct: 10, freightShockPct: 20, fxSnapshot });
+    const signed = cents => (cents === 0 ? "±$0.00" : `${cents > 0 ? "+" : ""}${CustomsEngine.usd(cents)}`);
+    return {
+      scenario: "+10% FX / +20% Freight",
+      incoterm: s.incoterm,
+      hasFreight: s.hasFreight,
+      exporterPayable: CustomsEngine.usd(s.shockedExporterCents),
+      exporterDelta: signed(s.deltaExporterCents),
+      landedTotal: CustomsEngine.usd(s.shockedLandedCents),
+      landedDelta: signed(s.deltaLandedCents),
+      customsLocal: s.shockedCustomsLocal,
+      currency: s.currency,
+      ftaCushion: s.ftaAgreement ? `${CustomsEngine.usd(s.ftaCushionCents)} (${s.ftaAgreement})` : "MFN (no FTA)",
+    };
+  }
+
+  /**
+   * Format the active FX & freight stress test as a boardroom-ready plain-text memo.
+   * Contains strictly public filing figures (0 private sly_data fields).
+   */
+  static stressMemo(filing, options = {}) {
+    const s = CustomsEngine.stressTest(filing, options);
+    const lane = CustomsData.DESTINATIONS[filing.destination];
+    const signed = cents => (cents === 0 ? "±$0.00" : `${cents > 0 ? "+" : ""}${CustomsEngine.usd(cents)}`);
+    const fxTag = `${s.fxShockPct > 0 ? "+" : ""}${s.fxShockPct}%`;
+    const frTag = `+${s.freightShockPct}%`;
+    return [
+      `PORTDESK SENSITIVITY MEMO · VNCLI -> ${lane?.port || filing.destination} (${s.incoterm})`,
+      `Scenario: FX shock ${fxTag} | Freight surcharge ${frTag}`,
+      `Exporter (${s.incoterm}): ${CustomsEngine.usd(s.shockedExporterCents)} (${signed(s.deltaExporterCents)} vs ${CustomsEngine.usd(s.baseExporterCents)})`,
+      `Total landed cost: ${CustomsEngine.usd(s.shockedLandedCents)} (${s.hasFreight ? `${signed(s.deltaLandedCents)} CIF/freight cascade` : "attach HarborQuote for freight shock"})`,
+      `Customs settlement (${s.currency}): ${s.shockedCustomsLocal}${s.currency === "USD" ? "" : ` @ 1 USD = ${s.shockedRate} ${s.currency}`}`,
+      `FTA duty cushion: ${s.ftaAgreement ? `${CustomsEngine.usd(s.ftaCushionCents)} (${s.ftaAgreement} vs MFN)` : "MFN lane"}`,
+      "Privacy boundary: public filing facts only (0 private sly_data fields).",
+    ].join("\n");
+  }
 }

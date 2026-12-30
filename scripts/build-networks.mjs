@@ -58,7 +58,7 @@ export async function syncAuditor() {
  *
  * :return: Report summaries with distinct badge file names.
  */
-export function badgeResults(checks = 13) {
+export function badgeResults(checks = 14) {
   const results = new Map();
   for (let pass = 0; pass <= checks; pass += 1) {
     for (let warn = 0; pass + warn <= checks; warn += 1) {

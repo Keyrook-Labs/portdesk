@@ -13,7 +13,7 @@
 // reasons.
 import { RUNTIME_FINGERPRINT } from "./runtime-fingerprint.mjs";
 
-export const AUDITOR_VERSION = "2.2.0";
+export const AUDITOR_VERSION = "2.3.0";
 
 /**
  * Reads a site over HTTP(S). Works in Node and, for CORS-enabled sites, in a browser.
@@ -203,6 +203,7 @@ export class Auditor {
     await this.checkSlyData();
     await this.checkHosting();
     await this.checkPromptInjection();
+    await this.checkDelegatedPartners();
     const count = level => this.checks.filter(check => check.status === level).length;
     return {
       tool: "oaw-audit",
@@ -865,6 +866,87 @@ export class Auditor {
       f.push({ level: "pass", text: `Scanned ${stringsScanned} public strings across ${files.length} agent files: 0 invisible characters, 0 hostile directives, 0 mixed-script homoglyphs.` });
     }
     this.record("C13", "Prompt-injection and hidden-Unicode surface", f);
+  }
+
+  // C14 -------------------------------------------------------------------------------
+  async checkDelegatedPartners() {
+    const f = [];
+    const config = this.facts.network;
+    const m = this.facts.manifest;
+    const front = this.facts.front;
+    if (!config || !m || !front) {
+      f.push({ level: "fail", text: "No network, manifest, or front agent to trace partner delegation." });
+      return this.record("C14", "Delegated partner reachability & consent coverage", f);
+    }
+    const agents = Array.isArray(config.tools) ? config.tools : [];
+    const byName = new Map(agents.map(a => [a.name, a]));
+    const labels = config.link_labels || {};
+    const closed = m.peer_policy?.mode === "closed";
+    const allowed = new Set((m.allowed_peers || []).map(String));
+
+    // Cycle-guarded BFS from front_man (mirrors upstream PR #487 Turn C reachability).
+    const visited = new Set([front.name]);
+    const queue = [{ agent: front, path: [front.name] }];
+    const reachablePartners = [];
+    while (queue.length) {
+      const { agent, path } = queue.shift();
+      for (const ref of agent.tools || []) {
+        if (typeof ref === "string" && /^https?:\/\//i.test(ref)) {
+          reachablePartners.push({ url: ref, path: [...path, ref], depth: path.length });
+        } else if (typeof ref === "string" && byName.has(ref) && !visited.has(ref)) {
+          visited.add(ref);
+          queue.push({ agent: byName.get(ref), path: [...path, ref] });
+        }
+      }
+    }
+
+    // Check for orphaned partner references on agents unreachable from front_man.
+    const orphaned = [];
+    for (const agent of agents) {
+      if (visited.has(agent.name)) continue;
+      for (const ref of agent.tools || []) {
+        if (typeof ref === "string" && /^https?:\/\//i.test(ref)) {
+          orphaned.push({ agent: agent.name, url: ref });
+        }
+      }
+    }
+
+    let directCount = 0;
+    let delegatedCount = 0;
+    for (const hit of reachablePartners) {
+      const isDelegated = hit.depth > 1;
+      if (isDelegated) delegatedCount += 1;
+      else directCount += 1;
+      const chain = hit.path.join(" -> ");
+      let origin = null;
+      try {
+        origin = new URL(hit.url).origin;
+      } catch {
+        f.push({ level: "fail", text: `Unparseable partner URL along ${chain}.` });
+        continue;
+      }
+      const hasLabel = Boolean(labels[hit.url] && String(labels[hit.url]).trim());
+      if (!hasLabel) {
+        f.push({ level: "fail", text: `${isDelegated ? "Delegated" : "Direct"} partner (${chain}) lacks a link_labels consent label.` });
+      }
+      if (closed && !allowed.has(origin)) {
+        f.push({ level: "fail", text: `${isDelegated ? "Delegated" : "Direct"} partner (${chain}) origin ${origin} is missing from allowed_peers.` });
+      }
+      if (hasLabel && (!closed || allowed.has(origin))) {
+        f.push({ level: "pass", text: `${isDelegated ? "Delegated" : "Direct"} partner reachable (${chain}) with consent label and peer policy coverage.` });
+      }
+    }
+
+    for (const orphan of orphaned) {
+      f.push({ level: "warn", text: `Orphaned partner ${orphan.url} on unreachable agent ${orphan.agent} (never reached from ${front.name}).` });
+    }
+
+    if (!reachablePartners.length && !orphaned.length) {
+      f.push({ level: "pass", text: `Traced ${visited.size} reachable agent(s) from ${front.name}: 0 external partners, 0 orphaned partner links.` });
+    } else if (!f.some(item => item.level === "fail" || item.level === "warn")) {
+      f.push({ level: "info", text: `BFS from ${front.name} reached ${reachablePartners.length} partner(s) (${directCount} direct, ${delegatedCount} delegated, 0 orphaned).` });
+    }
+    this.record("C14", "Delegated partner reachability & consent coverage", f);
   }
 
   /**

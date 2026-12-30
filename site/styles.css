@@ -971,8 +971,14 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
 .stress-label { font: 600 10.5px/1.3 var(--sans); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); }
 .stress-cell strong { font-size: 13.5px; color: var(--ink); }
 .stress-sub { font-size: 11px; color: var(--ink-2); }
+.approver-stress { margin: 10px 0; padding: 10px 12px; border: 1px dashed var(--rule-strong); background: var(--paper-2, #FAF8F3); border-radius: 3px; }
+.approver-stress-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 12.5px; }
+.approver-stress-head span { font-size: 11px; color: var(--ink-2); }
+.approver-stress-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; font-size: 12px; color: var(--ink-2); }
+.approver-stress-grid strong { color: var(--ink); }
 @media (max-width: 760px) {
   .stress-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .approver-stress-grid { grid-template-columns: 1fr; }
 }
 
 /* Print: Form PD-1 on A4 ---------------------------------------------------------- */

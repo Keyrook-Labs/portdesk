@@ -58,3 +58,19 @@ test("stressTest clamps extreme inputs and works cleanly on US lanes or drafts w
   assert.equal(clamped.hasFreight, false);
   assert.equal(clamped.deltaLandedCents, 0);
 });
+
+test("stressMemo and stressEnvelope format boardroom-ready downside exposure with zero sly_data", () => {
+  const memo = CustomsEngine.stressMemo(SAMPLE_FILING, { fxShockPct: 10, freightShockPct: 20, fxSnapshot: FxRates.FALLBACK });
+  assert.match(memo, /PORTDESK SENSITIVITY MEMO · VNCLI -> NLRTM \(DDP\)/);
+  assert.match(memo, /FX shock \+10% \| Freight surcharge \+20%/);
+  assert.match(memo, /EVFTA vs MFN/);
+  assert.match(memo, /0 private sly_data fields/);
+  assert.doesNotMatch(memo, /wholesale|marginFloor|exporterTaxId|unitCost|nonce/i);
+
+  const env = CustomsEngine.stressEnvelope(SAMPLE_FILING, FxRates.FALLBACK);
+  assert.equal(env.scenario, "+10% FX / +20% Freight");
+  assert.equal(env.incoterm, "DDP");
+  assert.equal(env.currency, "EUR");
+  assert.ok(env.landedDelta.startsWith("+$"));
+  assert.match(env.ftaCushion, /EVFTA/);
+});

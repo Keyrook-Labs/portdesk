@@ -13,7 +13,7 @@
     "http://127.0.0.1:8080/",
     "http://localhost:8080/"
   ],
-  "issuedAt": "2026-12-30T00:46:07.188Z",
+  "issuedAt": "2026-12-30T02:44:58.413Z",
   "publicKeyJwk": {
     "crv": "P-256",
     "kty": "EC",
@@ -52,7 +52,7 @@
     },
     {
       "path": "customs-engine.js",
-      "sha256": "66ffc03586299efb3724508fba32b63847df957d0468b4a998e5c06cb1d32224"
+      "sha256": "b8d57a8b92c14c5b8a026a3edff2cf9ee451c5c22b0ea917da9788244c985147"
     },
     {
       "path": "digest.js",
@@ -87,5 +87,5 @@
       "sha256": "11c9aa6b2c82121109eddc27cd78f4b09c06075d93491d84a0dea8bde9c787e8"
     }
   ],
-  "signature": "gb6GcbLORoVJaDgmVhMUa_aLMOVZjGIIOCirhMwX8W9GjV5wg5kYTkFSRWdvDU6twGBqnr0-Wj2N5peLKs0dHg"
+  "signature": "D64uUfeikepM8AmNlq-7ETFHxOnFnRbAW9d2Rv_rCh3odlhLwiF3v_uanjtfhRNO4sPPN_KTiLnDCuAmI5ljgA"
 }

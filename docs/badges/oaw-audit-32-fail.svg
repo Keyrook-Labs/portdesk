@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="175" height="20" viewBox="0 0 175 20" role="img" aria-label="oaw-audit: 32/100 FAIL">
+<title>oaw-audit: 32/100 FAIL</title>
+<rect width="175" height="20" rx="3" fill="#141C24"/>
+<path d="M88 0h84a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3h-84z" fill="#B4322A"/>
+<rect x="90.5" y="2.5" width="82" height="15" rx="1.5" fill="none" stroke="#FFFDF8" stroke-opacity="0.4"/>
+<path transform="translate(1 0) scale(0.5)" d="M8 26h24l-4 6H12z M20 8v16 M20 9l9 12H20" fill="none" stroke="#F2EDE1" stroke-width="2.6" stroke-linejoin="round"/>
+<g font-family="Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="11">
+<text x="22" y="14" textLength="60" lengthAdjust="spacingAndGlyphs" fill="#F2EDE1">oaw-audit</text>
+<text x="95" y="14" textLength="73" lengthAdjust="spacingAndGlyphs" fill="#FFFDF8" font-weight="bold">32/100 FAIL</text>
+</g>
+</svg>

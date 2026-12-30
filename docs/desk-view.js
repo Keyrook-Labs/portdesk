@@ -9,6 +9,8 @@ import { FxRates } from "./fx-rates.js";
 import { ClearanceJourney } from "./journey.js";
 import { SealTamper } from "./seal-tamper.js";
 import { ClearanceAudit } from "./clearance-audit.js";
+import { ComplianceReview } from "./approval.js";
+import { SlyGuard } from "./sly-guard.js";
 
 /**
  * Create an element with properties and children.
@@ -127,10 +129,26 @@ export class DeskView {
       DeskView.stress.freightShockPct = Number(event.target.value);
       DeskView.renderStress();
     });
+    $("stress-copy")?.addEventListener("click", async () => {
+      const status = $("stress-copy-status");
+      const memo = CustomsEngine.stressMemo(DeskView.desk.filing, DeskView.stress);
+      const leaks = ComplianceReview.leaks([memo], SlyGuard.ledger(DeskView.desk), ComplianceReview.project(DeskView.desk));
+      if (leaks.length) {
+        if (status) status.textContent = "Blocked: memo matched a private sly_data value.";
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(memo);
+        if (status) status.textContent = "✓ Sensitivity memo copied (0 private sly_data fields).";
+      } catch {
+        if (status) status.textContent = "Clipboard unavailable in this browser; select figures directly.";
+      }
+    });
     $("stress-reset")?.addEventListener("click", () => {
       DeskView.stress = { fxShockPct: 0, freightShockPct: 0 };
       if ($("stress-fx")) $("stress-fx").value = "0";
       if ($("stress-freight")) $("stress-freight").value = "0";
+      if ($("stress-copy-status")) $("stress-copy-status").textContent = "";
       DeskView.renderStress();
     });
     desk.subscribe(() => DeskView.render());

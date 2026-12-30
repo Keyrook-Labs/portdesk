@@ -1,4 +1,4 @@
-# PortDesk v2.4.0 & HarborQuote
+# PortDesk v2.5.0 & HarborQuote
 
 > **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/) · **[30-Second Judge Fast-Path](JUDGE.md)**
 
@@ -37,7 +37,7 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 - **Publisher attestation.** Both sites sign their agent files with ECDSA P-256. A header
   pill verifies the signature in your browser, and BeaconGrid's prober scores both hosted
   builds 100/100 **Attested** ([details](#publisher-attestation)).
-- **oaw-audit** (`tools/oaw-audit/`) runs 13 checks on a local folder or a live URL,
+- **oaw-audit** (`tools/oaw-audit/`) runs 14 checks (`C01–C14`) on a local folder or a live URL,
   validating against the Open Agentic Web reference runtime and action-bridge profile
   ([MVP 0.3](#mvp-profile-03-conformance)). PortDesk also runs it in the browser from
   its **Spec Auditor** drawer, with one-click chips for PortDesk, HarborQuote
@@ -47,6 +47,16 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
+
+## New in v2.5.0 · Wave 16 (`oaw-audit 2.3.0` C14 Multi-Hop Partner Audit + Stress Memo & Blind Approver Envelope)
+
+- **`oaw-audit 2.3.0` Check `C14` (Delegated Partner Reachability & Consent Coverage):** Mirrors upstream `cognizant-ai-labs/agentic-web` PR #487 via cycle-guarded BFS from `front_man` across every specialist agent in `.network.json`, verifying that every direct OR multi-hop delegated partner carries a `link_labels` consent label and `allowed_peers` coverage and catching orphaned unreachable partner URLs (`14/14 checks`, `100/100 PASS, 0 WARN` on PortDesk & HarborQuote).
+- **1-Click `Copy Stress Memo` (SlyGuard-Verified):** Inside Schedule D's FX & Freight Stress-Test Sandbox, exporters can copy a boardroom sensitivity memo verified through `ComplianceReview.leaks` + `SlyGuard` to guarantee `0` private `sly_data` fields leak.
+- **Compliance Approver Blind Downside Stress Envelope (`+10% FX / +20% Freight`):** Inside the blind **Compliance Approver** role, approvers now see the worst-case public landed-cost and customs-settlement envelope while remaining 100% blind to private supplier cost, tax ID, and margin floor (`✓ Screen searched: 0 private values`).
+
+![PortDesk v2.5.0 Blind Compliance Approver (Form PD-R) showing the public Downside Stress Envelope (+10% FX / +20% Freight), EVFTA saving vs MFN, redacted exporter-private sly_data fields, and Screen searched: 0 private values](docs_dev/screenshot-approver-envelope-v25.png)
+
+![PortDesk v2.5.0 Spec Auditor drawer running oaw-audit 2.3 across all 14 checks (C01–C14 including multi-hop delegated partner reachability) with 100/100 PASS, 0 warn, 0 fail](docs_dev/screenshot-auditor-c14-v25.png)
 
 ## New in v2.4.0 · Wave 15 (PR #481 Merged + FX/Freight Stress-Test + Downloadable Seal Drill JSON)
 

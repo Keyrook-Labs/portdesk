@@ -154,8 +154,10 @@
               <label for="stress-freight">Freight surcharge <output id="stress-freight-out" class="mono">+0%</output>
                 <input id="stress-freight" type="range" min="0" max="40" step="5" value="0">
               </label>
+              <button type="button" class="button-outline small" id="stress-copy">Copy Stress Memo</button>
               <button type="button" class="button-outline small" id="stress-reset">Reset 0%</button>
             </div>
+            <p class="fine" id="stress-copy-status" role="status"></p>
             <div id="stress-readout" class="stress-grid mono" aria-live="polite"></div>
           </section>
         </section>

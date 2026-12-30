@@ -96,6 +96,7 @@ export class ComplianceReview {
         exporterPays: quote ? computed.totalPayable : null,
       },
       saving: { text: saving.text, applies: saving.applies, claimed: saving.claimed, agreement: saving.agreement },
+      stressEnvelope: CustomsEngine.stressEnvelope(desk.filing),
       quote: quote
         ? {
           quoteId: quote.quoteId, total: quote.total, carrier: quote.carrier, equipment: quote.equipment, transitDays: quote.transitDays,
