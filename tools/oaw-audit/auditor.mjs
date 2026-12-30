@@ -13,8 +13,8 @@
 // reasons.
 import { RUNTIME_FINGERPRINT } from "./runtime-fingerprint.mjs";
 
-export const AUDITOR_VERSION = "2.4.0";
-export const AUDIT_CHECK_COUNT = 15;
+export const AUDITOR_VERSION = "2.5.0";
+export const AUDIT_CHECK_COUNT = 16;
 
 const LOCAL_TOOL = /^[A-Za-z0-9_.-]+$/;
 const WEB_URL = /^https?:\/\//i;
@@ -205,9 +205,10 @@ export class Auditor {
     const edges = await Promise.all([...origins.values()].slice(0, limit).map(url => Auditor.probePartner(url, start.origin, fetchPublic)));
     const reachableCount = edges.filter(edge => edge.status === "reachable").length;
     const mutualCount = edges.filter(edge => edge.reciprocity === "mutual").length;
+    const providerCount = edges.filter(edge => edge.reciprocity === "provider").length;
     const verdict = root.summary.status === "FAIL" || edges.some(edge => edge.status === "unreachable") ? "FAIL"
-      : root.summary.status === "WARN" || edges.length < origins.size || mutualCount < edges.length ? "WARN" : "PASS";
-    return { auditorVersion: AUDITOR_VERSION, root, totalPeers: edges.length, reachableCount, mutualCount, edges, verdict };
+      : root.summary.status === "WARN" || edges.length < origins.size || edges.some(edge => edge.status === "cors-blocked") || (mutualCount + providerCount) < edges.length ? "WARN" : "PASS";
+    return { auditorVersion: AUDITOR_VERSION, root, totalPeers: edges.length, reachableCount, mutualCount, providerCount, edges, verdict };
   }
 
   json(rel) {
@@ -257,6 +258,7 @@ export class Auditor {
     await this.checkPromptInjection();
     await this.checkDelegatedPartners();
     await this.checkNetworkIntegrityAndMesh();
+    await this.checkAttestation();
     const count = level => this.checks.filter(check => check.status === level).length;
     return {
       tool: "oaw-audit",
@@ -1056,6 +1058,125 @@ export class Auditor {
     this.record("C15", "Network Integrity & Directed Partner Mesh Hygiene", f);
   }
 
+  // C16 -------------------------------------------------------------------------------
+  async checkAttestation() {
+    const f = [];
+    const loaded = await this.json("attestation.json");
+    if (loaded.missing) {
+      f.push({ level: "warn", text: "No attestation.json published; manifest integrity relies solely on TLS transport." });
+      f.push({ level: "info", text: "Publisher attestation (agentify-dom/attestation/v1) is an optional cryptographic extension in MVP 0.3." });
+      return this.record("C16", "Publisher attestation & cryptographic integrity", f);
+    }
+    if (!loaded.value || !object(loaded.value)) {
+      f.push({ level: "fail", text: `attestation.json is not valid JSON: ${loaded.error || "expected an object"}.` });
+      return this.record("C16", "Publisher attestation & cryptographic integrity", f);
+    }
+    const att = loaded.value;
+    const jwk = att.publicKeyJwk;
+    const validSchema = att.type === "agentify-dom/attestation/v1"
+      && att.alg === "ES256"
+      && object(jwk) && jwk.kty === "EC" && jwk.crv === "P-256"
+      && typeof jwk.x === "string" && jwk.x.length > 0
+      && typeof jwk.y === "string" && jwk.y.length > 0
+      && typeof att.keyFingerprint === "string"
+      && Array.isArray(att.subjects) && att.subjects.length > 0
+      && typeof att.signature === "string" && att.signature.length > 0;
+    if (!validSchema) {
+      f.push({ level: "fail", text: "attestation.json does not match agentify-dom/attestation/v1 (ES256, EC P-256 JWK, non-empty subjects and signature required)." });
+      return this.record("C16", "Publisher attestation & cryptographic integrity", f);
+    }
+    const subtle = globalThis.crypto?.subtle;
+    if (!subtle) {
+      f.push({ level: "warn", text: "Web Crypto (crypto.subtle) is unavailable in this environment; attestation signature could not be verified." });
+      return this.record("C16", "Publisher attestation & cryptographic integrity", f);
+    }
+
+    const canonicalJwk = JSON.stringify(Auditor.sorted({ crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y }));
+    const expectedFingerprint = `sha256:${await Auditor.sha256(new TextEncoder().encode(canonicalJwk))}`;
+    if (att.keyFingerprint !== expectedFingerprint) {
+      f.push({ level: "fail", text: `attestation.json keyFingerprint does not match publicKeyJwk (expected ${expectedFingerprint.slice(0, 23)}…).` });
+    }
+
+    let sigOk = false;
+    try {
+      const { signature, ...unsigned } = att;
+      const canonicalPayload = JSON.stringify(Auditor.sorted(unsigned));
+      const padded = signature.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (signature.length % 4)) % 4);
+      const rawSig = Uint8Array.from(atob(padded), ch => ch.charCodeAt(0));
+      const pubKey = await subtle.importKey("jwk", { crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y, ext: true }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+      sigOk = await subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pubKey, rawSig, new TextEncoder().encode(canonicalPayload));
+    } catch (error) {
+      f.push({ level: "fail", text: `ECDSA P-256 signature verification errored: ${error.message}` });
+      return this.record("C16", "Publisher attestation & cryptographic integrity", f);
+    }
+    if (!sigOk) {
+      f.push({ level: "fail", text: "ECDSA P-256 signature in attestation.json failed verification with publicKeyJwk." });
+    }
+
+    if (!att.subjects.some(s => s?.path === "agent-manifest.json")) {
+      f.push({ level: "fail", text: "attestation.json subjects must include agent-manifest.json." });
+    }
+
+    let matched = 0;
+    const mismatched = [];
+    const unreadable = [];
+    const invalidPaths = [];
+    await Promise.all(att.subjects.map(async subject => {
+      const rel = typeof subject?.path === "string" ? subject.path : "";
+      if (!rel || /^\/|\.\.|:|\\/.test(rel)) {
+        invalidPaths.push(rel || "(empty)");
+        return;
+      }
+      const bytes = await this.source.bytes(rel);
+      if (!bytes) {
+        unreadable.push(rel);
+        return;
+      }
+      const digest = await Auditor.sha256(bytes);
+      if (digest !== subject.sha256) {
+        mismatched.push(rel);
+      } else {
+        matched += 1;
+      }
+    }));
+    if (invalidPaths.length) {
+      f.push({ level: "fail", text: `attestation.json contains unsafe subject path(s): ${invalidPaths.join(", ")}.` });
+    }
+    if (mismatched.length) {
+      f.push({ level: "fail", text: `Attested SHA-256 mismatch (modified since signing): ${mismatched.sort().join(", ")}.` });
+    }
+    if (unreadable.length) {
+      f.push({ level: "warn", text: `Could not read ${unreadable.length} attested file(s) to verify digest: ${unreadable.sort().join(", ")}.` });
+    }
+
+    const origins = list(att.origins).filter(value => typeof value === "string" && value.trim());
+    if (!origins.length) {
+      f.push({ level: "fail", text: "attestation.json lists no origins to bind." });
+    } else if (this.source.kind === "url") {
+      try {
+        const targetUrl = new URL(this.source.base);
+        if (!origins.includes(targetUrl.origin)) {
+          const isLoopback = Auditor.LOOPBACK.includes(targetUrl.hostname);
+          const hasLoopbackOrigin = origins.some(origin => {
+            try { return Auditor.LOOPBACK.includes(new URL(origin).hostname); } catch { return false; }
+          });
+          if (isLoopback && hasLoopbackOrigin) {
+            f.push({ level: "info", text: `Loopback origin ${targetUrl.origin} differs only in ephemeral port from attested local origins (${origins.join(", ")}); exact origin binding is enforced on public HTTPS hosts.` });
+          } else {
+            f.push({ level: "fail", text: `attestation.json is signed for ${origins.join(", ")}, not ${targetUrl.origin} (cross-origin replay rejected).` });
+          }
+        }
+      } catch {
+        // Unparseable base handled by earlier checks.
+      }
+    }
+
+    if (!f.some(item => item.level === "fail" || item.level === "warn")) {
+      f.push({ level: "pass", text: `ECDSA P-256 publisher signature verified (${att.keyFingerprint.slice(0, 23)}…); ${matched}/${att.subjects.length} attested file SHA-256 digests match.` });
+    }
+    this.record("C16", "Publisher attestation & cryptographic integrity", f);
+  }
+
   // Cycle-guarded BFS from front_man (upstream PR #487 Turn C reachability).
   static tracePartners(network, front) {
     const agents = list(network?.tools).filter(object);
@@ -1157,12 +1278,17 @@ export class Auditor {
         // links.json is optional. An explicit return origin in the manifest still counts.
       }
       const mode = (manifest.peer_policy || manifest.web_policy)?.mode;
+      const peerPolicy = mode === "open" || mode === "closed" ? mode : "unknown";
       const declarations = [...list(manifest.allowed_peers), ...Auditor.linkEntries(links).map(([, value]) => value)];
       const mutual = declarations.some(value => Auditor.webUrl(value)?.origin === from);
+      const isClosedProvider = !mutual && peerPolicy === "closed" && list(manifest.allowed_peers).length === 0
+        && typeof manifest.actions?.bridge === "string" && Boolean(manifest.actions.bridge.trim());
+      const reciprocity = mutual ? "mutual" : isClosedProvider ? "provider" : "one-way";
       const name = [manifest.brand, list(manifest.networks)[0]?.name].find(value => typeof value === "string" && value.trim());
-      return { ...edge, status: "reachable", peerPolicy: mode === "open" || mode === "closed" ? mode : "unknown",
-        reciprocity: mutual ? "mutual" : "one-way", name: name || null,
-        reason: mutual ? "The partner declares a return link or origin." : "No return link or origin was found in the partner’s public declarations." };
+      const reason = mutual ? "The partner declares a return link or origin."
+        : isClosedProvider ? "Closed read-only service peer (allowed_peers: [], action bridge declared)."
+          : "No return link or origin was found in the partner’s public declarations.";
+      return { ...edge, status: "reachable", peerPolicy, reciprocity, name: name || null, reason };
     }
     return blocked ? { ...edge, status: "cors-blocked", reason: "The browser cannot read the partner manifest because of CORS." } : edge;
   }
@@ -1357,13 +1483,14 @@ export function toMarkdown(report) {
  * Render the directed origin pairs and their public declarations as Markdown.
  */
 export function meshToMarkdown(mesh) {
-  const { root, auditorVersion, totalPeers, reachableCount, mutualCount, edges, verdict } = mesh;
+  const { root, auditorVersion, totalPeers, reachableCount, mutualCount, providerCount = 0, edges, verdict } = mesh;
   const cell = value => String(value).replace(/[\r\n]+/g, " ").replace(/&/g, "&amp;").replace(/[<>]/g, char => char === "<" ? "&lt;" : "&gt;").replace(/[\\|`*_~[\]]/g, "\\$&");
+  const providerSuffix = providerCount > 0 ? ` · ${providerCount} provider` : "";
   const lines = [
     "# Directed Partner Mesh Matrix",
     "",
     `- Root: ${cell(root.target)} · oaw-audit ${auditorVersion}`,
-    `- Result: **${verdict}** · ${reachableCount}/${totalPeers} reachable · ${mutualCount} mutual`,
+    `- Result: **${verdict}** · ${reachableCount}/${totalPeers} reachable · ${mutualCount} mutual${providerSuffix}`,
   ];
   if (!edges.length) {
     lines.push("", "No HTTPS partner origins probed.");

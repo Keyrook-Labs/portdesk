@@ -152,7 +152,8 @@ function meshToText(mesh) {
     lines.push(`${edge.from} → ${edge.toOrigin} | ${edge.status} | ${edge.peerPolicy} | ${edge.reciprocity}`);
   }
   if (!mesh.edges.length) lines.push("No HTTPS partner origins probed.");
-  lines.push("", `Result: ${mesh.verdict} · ${mesh.reachableCount}/${mesh.totalPeers} reachable · ${mesh.mutualCount} mutual`);
+  const providerSuffix = mesh.providerCount > 0 ? ` · ${mesh.providerCount} provider` : "";
+  lines.push("", `Result: ${mesh.verdict} · ${mesh.reachableCount}/${mesh.totalPeers} reachable · ${mesh.mutualCount} mutual${providerSuffix}`);
   return `${lines.join("\n")}\n`;
 }
 

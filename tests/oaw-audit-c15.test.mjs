@@ -179,7 +179,7 @@ test("the CLI serves the mesh in text, JSON and both Markdown flag forms", async
     const output = stdout.mock.calls.at(-1).arguments[0];
     if (format[0] === "--json") {
       const report = JSON.parse(output);
-      assert.equal(report.root.summary.total, 15);
+      assert.equal(report.root.summary.total, 16);
       assert.deepEqual(report.edges, []);
       assert.equal(report.verdict, "PASS");
     } else {

@@ -628,6 +628,9 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
 .audit-mesh { margin-top: 12px; padding: 10px 12px; background: var(--card); border: 1px solid var(--rule-strong); border-top: 2px solid var(--ink); border-radius: 2px; }
 .audit-mesh-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
 .audit-mesh-head h3 { margin: 0; font: 600 17px var(--serif); }
+.audit-mesh-sub { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin: 4px 0 8px; }
+.audit-mesh-sub > .fine { margin: 0; }
+.audit-mesh-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .audit-mesh > .fine { margin: 4px 0 8px; }
 .audit-mesh-table { table-layout: fixed; overflow-wrap: anywhere; }
 .audit-mesh-table th:first-child { width: 50%; }

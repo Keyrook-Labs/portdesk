@@ -1,4 +1,4 @@
-# PortDesk v2.6.0 & HarborQuote
+# PortDesk v2.7.0 & HarborQuote
 
 > **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/) · **[30-Second Judge Fast-Path](JUDGE.md)**
 
@@ -37,7 +37,7 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 - **Publisher attestation.** Both sites sign their agent files with ECDSA P-256. A header
   pill verifies the signature in your browser, and BeaconGrid's prober scores both hosted
   builds 100/100 **Attested** ([details](#publisher-attestation)).
-- **oaw-audit** (`tools/oaw-audit/`) runs 15 checks (`C01–C15`) on a local folder or a live URL,
+- **oaw-audit** (`tools/oaw-audit/`) runs 16 checks (`C01–C16`) on a local folder or a live URL,
   validating against the Open Agentic Web reference runtime and action-bridge profile
   ([MVP 0.3](#mvp-profile-03-conformance)). PortDesk also runs it in the browser from
   its **Spec Auditor** drawer, with one-click chips for PortDesk, HarborQuote
@@ -47,6 +47,13 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
+
+## What's new in v2.7.0
+
+- **`oaw-audit 2.5.0` Check `C16` (Publisher Attestation & Cryptographic Integrity).** Verifies `attestation.json` (`agentify-dom/attestation/v1`) directly inside `oaw-audit` using zero-dependency Web Crypto (`ECDSA P-256` signature, canonical `keyFingerprint`, SHA-256 digests of every attested file, and HTTPS origin binding to reject cross-origin replay). PortDesk and HarborQuote pass all **16/16 checks (`100/100 PASS, 0 WARN`)**.
+- **Least-Privilege Provider Mesh Verdict & 1-Click Export.** `--mesh` and the Spec Auditor drawer now classify closed read-only service peers (`peer_policy.mode: "closed"`, `allowed_peers: []`, declared action bridge — e.g. HarborQuote) as **`provider`** (reporting **`PASS`** instead of flagging least-privilege peers as `WARN`), and add **Copy Mesh Markdown** / **Download (.md)** directly in the Partner Mesh Matrix.
+
+![PortDesk v2.7.0 Spec Auditor (oaw-audit 2.5, C01–C16 including C16 Publisher Attestation & Cryptographic Integrity) with PASS Directed Partner Mesh Matrix showing HarborQuote as closed read-only provider and 1-click Copy Mesh Markdown](docs_dev/screenshot-auditor-c16-v27.png)
 
 ## What's new in v2.6.0
 
