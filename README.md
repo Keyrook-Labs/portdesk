@@ -1,4 +1,4 @@
-# PortDesk v2.8.0 & HarborQuote
+# PortDesk v2.9.0 & HarborQuote
 
 > **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/) · **[30-Second Judge Fast-Path](JUDGE.md)**
 
@@ -47,6 +47,13 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
+
+## What's new in v2.9.0
+
+- **Three-origin trade corridor.** The Cross-Origin Wire maps PortDesk, HarborQuote and BeaconGrid even with the wire log collapsed. The diagram follows consent, active checks and guard results.
+- **Privacy firewall.** The freight ledger shows the public field count beside the private vault. **Test Leak** and **Test Injection** open their evidence in the wire panel with one click.
+
+![PortDesk trade corridor and privacy firewall above the fold at 1280 × 800](docs_dev/screenshot-corridor-v29.png)
 
 ## What's new in v2.8.0
 

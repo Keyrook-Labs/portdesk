@@ -454,6 +454,21 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Privacy boundary: what is sent next to what stays --------------------------------- */
 /* A recessed paper well: what leaves on the left, what stays on the right. */
+.fw-membrane {
+  display: grid; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr);
+  border: 1px solid var(--rule-strong); border-radius: 3px; overflow: hidden;
+  text-align: center; font: 600 10px/1.35 var(--mono);
+}
+.fw-membrane-public, .fw-membrane-vault { padding: 6px 3px 5px; }
+.fw-membrane-public { color: var(--emerald); background: var(--wash-emerald); border-top: 2px solid var(--emerald); }
+.fw-membrane-vault { color: #8E2620; background: var(--wash-crimson); border-top: 2px solid var(--crimson); }
+.fw-membrane-vault strong[data-leak="true"] { color: white; background: #8E2620; padding: 1px 3px; }
+.fw-membrane-lock { display: grid; place-items: center; color: #8E2620; border-inline: 1px solid var(--rule-strong); background: var(--well); }
+.fw-membrane-lock svg { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.fw-drills { display: flex; justify-content: flex-end; gap: 6px; margin: 7px 0 10px; }
+.fw-drills .button-guard.small { min-height: 26px; padding: 4px 8px; font-size: 11px; }
+#fw-test-injection { color: #744310; border-color: var(--ochre); background: linear-gradient(180deg, #FFFEFA, var(--wash-ochre)); }
+#fw-test-injection:hover { background: var(--wash-ochre); }
 .fw-grid { display: grid; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr); align-items: stretch; padding: 5px; border-radius: 4px; background: #ECE5D4; box-shadow: inset 0 2px 5px rgba(20, 28, 36, 0.12); }
 .fw-col { padding: 9px 8px 10px; border-radius: 3px; min-width: 0; }
 .fw-col.shared { background: var(--wash-teal); border-top: 3px solid var(--teal); box-shadow: 0 1px 2px rgba(20, 28, 36, 0.08); }
@@ -735,6 +750,67 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
 .wire-pill.vault { border-color: #DFA9A2; background: var(--wash-crimson); color: #8E2620; }
 .wire-pill.vault strong { font: 700 11px var(--mono); color: #8E2620; }
 .wire-pill span { font-weight: 500; opacity: 0.88; }
+.wire-corridor {
+  margin: 0 16px 9px; padding: 0 8px; border: 1px solid var(--rule); border-radius: 3px;
+  background: repeating-linear-gradient(90deg, transparent 0 23px, #ded6c65c 23px 24px), var(--well);
+}
+#wire-corridor-svg {
+  display: block; width: 100%; height: 66px;
+  --corridor-accent: var(--teal); --corridor-wash: var(--wash-teal);
+}
+#wire-corridor-svg[data-state="verified"] { --corridor-accent: var(--emerald); --corridor-wash: var(--wash-emerald); }
+#wire-corridor-svg[data-operation="guard"],
+#wire-corridor-svg[data-state="failed"] { --corridor-accent: #8E2620; --corridor-wash: var(--wash-crimson); }
+#wire-corridor-svg[data-operation="inject"]:not([data-state="failed"]) { --corridor-accent: #854A0D; --corridor-wash: var(--wash-ochre); }
+#wire-corridor-svg[data-state="declined"] { --corridor-accent: var(--ink-3); --corridor-wash: var(--well); }
+.corridor-node-card { width: calc(100% - 1px); fill: var(--card); stroke: var(--rule-strong); }
+.corridor-node-mark { fill: none; stroke: var(--rule-strong); stroke-width: 2; }
+.corridor-node-icon { fill: none; stroke: var(--ink-3); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.corridor-node text, .corridor-label text, .corridor-receipt text { text-anchor: middle; }
+.corridor-node-name { fill: var(--ink); font: 600 16px var(--serif); }
+.corridor-node-role { fill: var(--ink-2); font: 600 11px var(--sans); }
+.corridor-node foreignObject { width: calc(100% - 14px); }
+.corridor-origin { fill: var(--ink-3); color: var(--ink-3); text-align: center; font: 10px/1.2 var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.corridor-edge, .corridor-label { --edge-ink: var(--ink-3); --edge-wash: var(--card); }
+.corridor-edge.cargo, .corridor-label.cargo { --edge-ink: var(--teal); --edge-wash: var(--wash-teal); }
+[data-operation="handshake"]:not([data-state="idle"]) :is(.corridor-edge, .corridor-label).cargo,
+[data-operation="beacon"] :is(.corridor-edge, .corridor-label).bridge,
+[data-operation="guard"] :is(.corridor-edge, .corridor-label).cargo,
+[data-operation="inject"] :is(.corridor-edge, .corridor-label).cargo {
+  --edge-ink: var(--corridor-accent); --edge-wash: var(--corridor-wash);
+}
+.corridor-line { stroke: var(--edge-ink); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.corridor-signal { stroke: var(--edge-ink); stroke-width: 2; stroke-dasharray: 5 8; visibility: hidden; }
+.corridor-label rect { fill: var(--edge-wash); stroke: var(--edge-ink); }
+.corridor-label text { fill: var(--edge-ink); font: 600 10px var(--mono); }
+.corridor-receipt rect { fill: var(--corridor-wash); stroke: var(--corridor-accent); }
+.corridor-receipt text { fill: var(--corridor-accent); font: 700 9.5px var(--mono); }
+.corridor-shield { display: none; fill: none; stroke: var(--corridor-accent); stroke-width: 1.15; stroke-linecap: round; stroke-linejoin: round; }
+#wire-corridor-svg[data-state="idle"] .corridor-receipt { display: none; }
+[data-operation="guard"] .corridor-shield, [data-operation="inject"] .corridor-shield { display: block; }
+[data-operation="guard"] .corridor-receipt text, [data-operation="inject"] .corridor-receipt text { transform: translateX(6px); }
+#wire-corridor-svg:not([data-state="idle"], [data-state="declined"]) :is(.declarant, [data-operation="handshake"] .freight, [data-operation="inject"] .freight, [data-operation="beacon"] .freight, [data-operation="beacon"] .verifier) .corridor-node-card {
+  fill: var(--corridor-wash); stroke: var(--corridor-accent);
+}
+#wire-corridor-svg:not([data-state="idle"], [data-state="declined"]) :is(.declarant, [data-operation="handshake"] .freight, [data-operation="inject"] .freight, [data-operation="beacon"] .freight, [data-operation="beacon"] .verifier) .corridor-node-mark { stroke: var(--corridor-accent); }
+[data-operation="handshake"][data-state="verified"] .cargo .corridor-line,
+[data-operation="beacon"][data-state="verified"] .bridge .corridor-line { stroke-dasharray: none; }
+[data-operation="handshake"][data-state="working"] .cargo .corridor-signal,
+[data-operation="beacon"][data-state="working"] .bridge .corridor-signal { visibility: visible; animation: corridor-signal 850ms linear infinite; }
+@keyframes corridor-signal { to { stroke-dashoffset: -26; } }
+@media (prefers-reduced-motion: reduce) { .corridor-signal { animation: none !important; } }
+@media (max-width: 960px) {
+  #wire-corridor-svg { height: 85px; }
+  #wire-corridor-svg:not([data-state="idle"]) { height: 105px; }
+  .corridor-node-icon { display: none; }
+}
+@media (max-width: 420px) {
+  .wire-corridor { margin-inline: 8px; padding-inline: 4px; }
+  .corridor-node-name { font-size: 13px; }
+  .corridor-node-role, .corridor-origin { font-size: 9px; }
+  .corridor-label text { font-size: 8px; }
+  .corridor-label rect { width: 121px; transform: translateX(-60.5px); }
+}
 .button-guard.small { padding: 6px 10px; font-size: 12px; }
 .wire-status { margin: 0; padding: 5px 16px; border-top: 1px solid var(--rule); font: 600 11.5px/1.4 var(--mono); }
 .wire-status:empty { display: none; }

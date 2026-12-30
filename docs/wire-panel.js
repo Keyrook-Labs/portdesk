@@ -52,6 +52,8 @@ export class WirePanel {
   static injection = null;
   // "handshake", "beacon", "guard" or "inject": whichever ran last is shown first.
   static latest = "handshake";
+  // The pending consent lookup, or "unavailable" when the current attempt stopped early.
+  static corridorPrompt = null;
   static selected = "quote_voyage";
   // Characters of JSON that fit across one message pane.
   static LINE = 76;
@@ -64,7 +66,16 @@ export class WirePanel {
     $("wire-guard").addEventListener("click", () => WirePanel.testGuard());
     $("wire-beacon").addEventListener("click", () => WirePanel.askBeacon());
     $("wire-inject").addEventListener("click", () => WirePanel.testInjection());
+    $("fw-test-leak").addEventListener("click", async () => {
+      await WirePanel.testGuard();
+      $("wire-guard").focus({ preventScroll: true });
+    });
+    $("fw-test-injection").addEventListener("click", () => {
+      WirePanel.testInjection();
+      $("wire-inject").focus({ preventScroll: true });
+    });
     $("wire-toggle").addEventListener("click", () => WirePanel.toggle($("wire-body").hidden));
+    WirePanel.mountCorridor();
     // The audit export reports what this panel measured.
     DeskView.evidence = () => WirePanel.evidence();
     WirePanel.render();
@@ -76,6 +87,7 @@ export class WirePanel {
     $("freight-mode").addEventListener("change", () => WirePanel.syncConsent());
     const name = async () => {
       $("wire-peer").textContent = new URL(await HarborQuoteClient.base()).host;
+      WirePanel.renderCorridor();
     };
     // HarborQuoteClient saves a changed partner address in its own listener, which may
     // run after this one, so read it back on the next task.
@@ -84,6 +96,27 @@ export class WirePanel {
       WirePanel.syncConsent();
     }, 0));
     await name();
+  }
+
+  static mountCorridor() {
+    const svg = $("wire-corridor-svg");
+    const media = window.matchMedia("(max-width: 960px)");
+    const keys = ["x", "y", "width", "height"];
+    const segments = [...svg.querySelectorAll("[data-compact]")].map(node => ({
+      node,
+      wide: keys.map(key => node.getAttribute(key)),
+      compact: node.getAttribute("data-compact").split(" "),
+    }));
+    const fit = () => {
+      svg.setAttribute("data-layout", media.matches ? "compact" : "wide");
+      for (const { node, compact, wide } of segments) {
+        const values = media.matches ? compact : wide;
+        keys.forEach((key, index) => node.setAttribute(key, values[index]));
+      }
+      WirePanel.renderCorridor();
+    };
+    media.addEventListener("change", fit);
+    fit();
   }
 
   /**
@@ -146,8 +179,14 @@ export class WirePanel {
     WirePanel.toggle(true);
     WirePanel.latest = "handshake";
     WirePanel.declined = null;
-    const card = await WirePanel.card();
+    const request = WirePanel.corridorPrompt = WirePanel.card();
+    WirePanel.renderCorridor();
+    const card = await request;
     // Test Leak Guard may have started while the partner's address was read.
+    if (WirePanel.corridorPrompt !== request) {
+      return;
+    }
+    WirePanel.corridorPrompt = card.ok ? null : "unavailable";
     if (DeskView.role !== "exporter" || WirePanel.latest !== "handshake") {
       return;
     }
@@ -185,7 +224,13 @@ export class WirePanel {
     WirePanel.toggle(true);
     WirePanel.latest = "beacon";
     WirePanel.beaconDeclined = null;
-    const card = await WirePanel.beaconCard();
+    const request = WirePanel.corridorPrompt = WirePanel.beaconCard();
+    WirePanel.renderCorridor();
+    const card = await request;
+    if (WirePanel.corridorPrompt !== request) {
+      return;
+    }
+    WirePanel.corridorPrompt = card.ok ? null : "unavailable";
     if (DeskView.role !== "exporter" || WirePanel.latest !== "beacon") {
       return;
     }
@@ -217,6 +262,9 @@ export class WirePanel {
     }
     const focused = document.activeElement?.id;
     WirePanel.consent = card.ok ? card : null;
+    if (!card.ok && !WirePanel.corridorPrompt && WirePanel.latest === (original.kind === "beacon" ? "beacon" : "handshake")) {
+      WirePanel.corridorPrompt = "unavailable";
+    }
     WirePanel.render();
     if (!card.ok) {
       WirePanel.status(`Nothing was sent: ${card.reason}`, "bad");
@@ -234,6 +282,8 @@ export class WirePanel {
       return;
     }
     WirePanel.consent = null;
+    WirePanel.corridorPrompt = null;
+    WirePanel.latest = card.kind === "beacon" ? "beacon" : "handshake";
     if (card.kind === "beacon") {
       await BeaconVerify.answer(card, "decline");
       WirePanel.beaconDeclined = { card, at: WirePanel.now() };
@@ -261,6 +311,9 @@ export class WirePanel {
     }
     if (!current.ok || current.peerBase !== card.peerBase || JSON.stringify(current.calls) !== JSON.stringify(card.calls)) {
       WirePanel.consent = current.ok ? current : null;
+      if (!current.ok && WirePanel.latest === (card.kind === "beacon" ? "beacon" : "handshake")) {
+        WirePanel.corridorPrompt = "unavailable";
+      }
       WirePanel.render();
       WirePanel.status("The consent details changed. Review the updated details before approving.", "warn");
       return;
@@ -279,6 +332,8 @@ export class WirePanel {
       return;
     }
     WirePanel.consent = null;
+    WirePanel.corridorPrompt = null;
+    WirePanel.latest = "handshake";
     // The answered card stays up until the replies replace it.
     $("wire-decline").disabled = true;
     $("wire-approve").disabled = true;
@@ -295,6 +350,7 @@ export class WirePanel {
       WirePanel.render();
     } catch (error) {
       WirePanel.result = null;
+      WirePanel.corridorPrompt = "unavailable";
       WirePanel.render();
       WirePanel.status(`Could not reach HarborQuote: ${error.message}`, "bad");
     } finally {
@@ -312,6 +368,8 @@ export class WirePanel {
   static async approveBeacon(card) {
     const desk = App.page;
     WirePanel.consent = null;
+    WirePanel.corridorPrompt = null;
+    WirePanel.latest = "beacon";
     $("wire-decline").disabled = true;
     $("wire-approve").disabled = true;
     $("wire-approve").textContent = "Approved · verifying…";
@@ -326,6 +384,7 @@ export class WirePanel {
       WirePanel.render();
     } catch (error) {
       WirePanel.beacon = null;
+      WirePanel.corridorPrompt = "unavailable";
       WirePanel.render();
       WirePanel.status(`The 3-site check stopped: ${error.message}`, "bad");
     } finally {
@@ -344,6 +403,7 @@ export class WirePanel {
     }
     WirePanel.toggle(true);
     WirePanel.latest = "inject";
+    WirePanel.corridorPrompt = null;
     WirePanel.injection = { drill: InjectionDrill.run(App.page), at: WirePanel.now() };
     WirePanel.render();
     WirePanel.showPanel();
@@ -364,6 +424,7 @@ export class WirePanel {
     const mode = DeskView.currentMode(desk.getExportState());
     WirePanel.toggle(true);
     WirePanel.latest = "guard";
+    WirePanel.corridorPrompt = null;
     WirePanel.busy(true, "wire-guard");
     const version = desk.version;
     try {
@@ -386,10 +447,12 @@ export class WirePanel {
       WirePanel.guard = probe.ok ? { probe, unreachable, version, at: WirePanel.now() } : null;
       WirePanel.render();
       if (!probe.ok) {
+        WirePanel.corridorPrompt = "unavailable";
         WirePanel.status(`Nothing was sent: ${probe.reason}`, "bad");
       }
     } catch (error) {
       WirePanel.guard = null;
+      WirePanel.corridorPrompt = "unavailable";
       WirePanel.render();
       WirePanel.status(`The leak guard test stopped: ${error.message}`, "bad");
     } finally {
@@ -407,6 +470,9 @@ export class WirePanel {
         WirePanel.status(status, "");
       }
     }
+    $("fw-test-leak").disabled = on;
+    $("fw-test-injection").disabled = on;
+    WirePanel.renderCorridor();
   }
 
   static status(text, tone) {
@@ -467,11 +533,73 @@ export class WirePanel {
     return [`${label} · allowlist only`, tone];
   }
 
+  static corridorProof() {
+    const { latest, running, consent, corridorPrompt, result, declined, beacon, beaconDeclined, guard, injection } = WirePanel;
+    if (corridorPrompt === "unavailable") {
+      return ["failed", "Check unavailable"];
+    }
+    if (corridorPrompt) {
+      return ["preparing", "Preparing consent…"];
+    }
+    if (running) {
+      return ["working", { handshake: "Calling HarborQuote…", beacon: "Checking both sites…", guard: "Testing firewall…" }[latest]];
+    }
+    if (consent && latest === (consent.kind === "beacon" ? "beacon" : "handshake")) {
+      return ["consent", "Awaiting consent"];
+    }
+    if ((latest === "handshake" && declined) || (latest === "beacon" && beaconDeclined)) {
+      return ["declined", "Declined · 0 sent"];
+    }
+    if (latest === "handshake" && result) {
+      return result.report.ok && !result.audit.leaks.length && result.audit.privateBytes === 0
+        ? ["verified", "Handshake verified"] : ["failed", "Handshake incomplete"];
+    }
+    if (latest === "beacon" && beacon) {
+      return beacon.assessment.verified && beacon.audit.privateBytes === 0
+        ? ["verified", beacon.card.localPeer ? "Published peer verified" : "3-site check verified"] : ["failed", "3-site check incomplete"];
+    }
+    if (latest === "guard" && guard) {
+      return WirePanel.leaked(guard.probe)
+        ? ["failed", "Leak detected"] : ["blocked", `${guard.probe.privateFields.length} private blocked`];
+    }
+    if (latest === "inject" && injection) {
+      const { drill } = injection;
+      return drill.blocked ? ["blocked", `${drill.mutated.length} fields mutated`] : ["failed", "Injection check failed"];
+    }
+    return ["idle", ""];
+  }
+
+  static renderCorridor() {
+    const svg = $("wire-corridor-svg");
+    const [state, proof] = WirePanel.corridorProof();
+    const { latest, consent, beacon, beaconDeclined, result, guard, injection } = WirePanel;
+    const origin = location.host || "Local origin";
+    const peer = $("wire-peer").textContent;
+    const beaconCard = consent?.kind === "beacon" ? consent : (beaconDeclined?.card || beacon?.card);
+    const published = latest === "beacon" && beaconCard?.localPeer
+      ? ` BeaconGrid checks the published HarborQuote at ${new URL(beaconCard.peerOrigin).host}.` : "";
+    svg.setAttribute("data-operation", latest);
+    svg.setAttribute("data-state", state);
+    const receipt = $("wire-corridor-receipt");
+    receipt.setAttribute("x", svg.getAttribute("data-layout") === "compact" ? "0" : latest === "beacon" ? "60%" : "20%");
+    $("wire-corridor-origin").textContent = origin;
+    $("wire-corridor-peer").textContent = peer;
+    $("wire-corridor-peer").setAttribute("title", peer);
+    $("wire-corridor-result").textContent = proof;
+    $("wire-corridor-desc").textContent = `PortDesk, declarant at ${origin}, sends six cargo fields and zero sly_data fields to HarborQuote, freight peer at ${peer}, for a freight quote. PortDesk checks HarborQuote’s ECDSA P-256 attestation and looks up its listing through BeaconGrid’s bridge.${published}${proof ? ` ${proof}.` : ""}`;
+    const audits = [result?.audit, beacon?.audit, guard?.probe.audit];
+    const leaked = audits.some(audit => audit && (audit.leaks.length || audit.privateBytes)) || injection?.drill.privateBytes > 0;
+    const vault = $("fw-leak-count");
+    vault.textContent = leaked ? "LEAK DETECTED" : "0 LEAKED";
+    vault.setAttribute("data-leak", String(leaked));
+  }
+
   static render() {
     // The approver's screen keeps the panel empty; it redraws when the declarant returns.
     if (DeskView.role === "approver") {
       return;
     }
+    WirePanel.renderCorridor();
     const body = $("wire-body");
     const { result, guard, consent, declined, beacon, beaconDeclined, injection, latest } = WirePanel;
     // An open card stands alone, apart from a guard drill run while it waits.

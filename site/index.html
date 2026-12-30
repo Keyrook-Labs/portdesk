@@ -90,6 +90,64 @@
           </span>
         </div>
       </header>
+      <div class="wire-corridor">
+        <svg id="wire-corridor-svg" role="img" aria-labelledby="wire-corridor-title" aria-describedby="wire-corridor-desc" data-operation="handshake" data-state="idle">
+          <title id="wire-corridor-title">Three-origin trade corridor</title>
+          <desc id="wire-corridor-desc">PortDesk sends six cargo fields and zero sly_data fields to HarborQuote for a freight quote. PortDesk checks HarborQuote’s ECDSA P-256 attestation and looks up its listing through BeaconGrid’s bridge.</desc>
+          <defs>
+            <marker id="corridor-arrow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+              <path d="M0 0l8 4-8 4z" fill="context-stroke"/>
+            </marker>
+          </defs>
+          <svg class="corridor-edge cargo" x="20%" y="0" width="20%" height="66" data-compact="30% 0 5% 66">
+            <line class="corridor-line" x2="100%" y1="33" y2="33" marker-end="url(#corridor-arrow)"/>
+            <line class="corridor-signal" x2="100%" y1="33" y2="33"/>
+          </svg>
+          <svg class="corridor-edge bridge" x="60%" y="0" width="20%" height="66" data-compact="65% 0 5% 66">
+            <line class="corridor-line" x2="100%" y1="33" y2="33" marker-start="url(#corridor-arrow)" marker-end="url(#corridor-arrow)"/>
+            <line class="corridor-signal" x2="100%" y1="33" y2="33"/>
+          </svg>
+          <svg class="corridor-node declarant" x="0" y="0" width="20%" height="66" data-compact="0 0 30% 66">
+            <rect class="corridor-node-card" x=".5" y="5.5" height="55" rx="3"/>
+            <path class="corridor-node-mark" d="M2 15v36"/>
+            <path class="corridor-node-icon" d="M15 36h21l-4 6H19zM25 21v13m0-12 8 10h-8"/>
+            <text class="corridor-node-name" x="50%" y="23">PortDesk</text>
+            <text class="corridor-node-role" x="50%" y="39">Declarant</text>
+            <foreignObject x="7" y="43" height="14"><div id="wire-corridor-origin" class="corridor-origin">Local origin</div></foreignObject>
+          </svg>
+          <svg class="corridor-node freight" x="40%" y="0" width="20%" height="66" data-compact="35% 0 30% 66">
+            <rect class="corridor-node-card" x=".5" y="5.5" height="55" rx="3"/>
+            <path class="corridor-node-mark" d="M2 15v36"/>
+            <path class="corridor-node-icon" d="M15 36h21l-4 6H19zM19 36v-7h7v7m0 0v-7h7v7m-7-7v-6h7v6"/>
+            <text class="corridor-node-name" x="50%" y="23">HarborQuote</text>
+            <text class="corridor-node-role" x="50%" y="39">Freight Peer</text>
+            <foreignObject x="7" y="43" height="14"><div id="wire-corridor-peer" class="corridor-origin">HarborQuote</div></foreignObject>
+          </svg>
+          <svg class="corridor-node verifier" x="80%" y="0" width="20%" height="66" data-compact="70% 0 30% 66">
+            <rect class="corridor-node-card" x=".5" y="5.5" height="55" rx="3"/>
+            <path class="corridor-node-mark" d="M2 15v36"/>
+            <path class="corridor-node-icon" d="M25 22l9 4v5c0 5-3 8-9 11-6-3-9-6-9-11v-5zm-4 10 3 3 5-6"/>
+            <text class="corridor-node-name" x="50%" y="23">BeaconGrid</text>
+            <text class="corridor-node-role" x="50%" y="39">3-Origin Verifier</text>
+            <text class="corridor-origin" x="50%" y="52">ECDSA P-256</text>
+          </svg>
+          <svg class="corridor-label cargo" x="20%" y="0" width="20%" height="66" data-compact="0 40 50% 45">
+            <rect x="50%" y="23" width="172" height="20" rx="10" transform="translate(-86)"/>
+            <text x="50%" y="36.5">6 cargo fields · 0 sly_data</text>
+          </svg>
+          <svg class="corridor-label bridge" x="60%" y="0" width="20%" height="66" data-compact="50% 40 50% 45">
+            <rect x="50%" y="23" width="152" height="20" rx="10" transform="translate(-76)"/>
+            <text x="50%" y="36.5">ECDSA P-256 · bridge</text>
+          </svg>
+          <svg id="wire-corridor-receipt" class="corridor-receipt" x="20%" y="0" width="20%" height="66" data-compact="0 40 100% 66">
+            <rect x="50%" y="46" width="166" height="17" rx="3" transform="translate(-83)"/>
+            <svg class="corridor-shield" x="50%" y="48" width="12" height="13" viewBox="0 0 12 13" transform="translate(-76)" aria-hidden="true">
+              <path d="M6 1l4.5 2v3.2c0 2.2-1.7 4.2-4.5 5.7C3.2 10.4 1.5 8.4 1.5 6.2V3zM4 6.2l1.2 1.2L8 4.8"/>
+            </svg>
+            <text id="wire-corridor-result" x="50%" y="58"></text>
+          </svg>
+        </svg>
+      </div>
       <p class="wire-status" id="wire-status" role="status"></p>
       <div id="wire-body" hidden></div>
     </section>
@@ -204,6 +262,15 @@
 
         <section id="ledger" class="card firewall" aria-labelledby="ledger-heading">
           <header class="card-head"><h2 id="ledger-heading">What leaves your browser</h2><span class="via">the privacy boundary</span></header>
+          <div class="fw-membrane">
+            <span class="fw-membrane-public">OUTBOUND · <strong id="fw-public-count">6 PUBLIC</strong></span>
+            <span class="fw-membrane-lock" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><rect x="3" y="7" width="10" height="7" rx="1.2"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg></span>
+            <span class="fw-membrane-vault">SLY_DATA VAULT · <strong id="fw-leak-count">0 LEAKED</strong></span>
+          </div>
+          <div class="fw-drills" role="group" aria-label="Test the privacy boundary">
+            <button type="button" id="fw-test-leak" class="button-guard small" aria-controls="wire-body">Test Leak</button>
+            <button type="button" id="fw-test-injection" class="button-guard small" aria-controls="wire-body">Test Injection</button>
+          </div>
           <div class="fw-grid">
             <div class="fw-col shared">
               <p class="fw-title">Sent to HarborQuote</p>

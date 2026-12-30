@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { App, ClearanceDesk } from "../site/app.js";
+import { BeaconVerify } from "../site/beacon.js";
 import { HarborQuoteClient } from "../site/harborquote-client.js";
 import { ActionBridgeClient } from "../site/runtime/action-transport.js";
 import { WirePanel } from "../site/wire-panel.js";
@@ -119,6 +120,9 @@ async function mountPanel(t) {
     setAttribute(name, value) {
       this.attributes.set(name, String(value));
     }
+    getAttribute(name) {
+      return this.attributes.get(name) ?? null;
+    }
     addEventListener(type, listener) {
       this.listeners.set(type, listener);
     }
@@ -133,6 +137,9 @@ async function mountPanel(t) {
     focus() {}
     querySelector() {
       return null;
+    }
+    querySelectorAll() {
+      return [];
     }
     get textContent() {
       return this.children.map(child => (typeof child === "string" ? child : child.textContent)).join("");
@@ -153,7 +160,11 @@ async function mountPanel(t) {
       return null;
     }
   }
-  const page = new Map(["wire", "wire-run", "wire-guard", "wire-beacon", "wire-inject", "wire-toggle", "wire-body", "wire-status", "wire-peer", "peer-base", "freight-mode", "freight-error"].map(id => {
+  const ids = [
+    "wire", "wire-run", "wire-guard", "wire-beacon", "wire-inject", "wire-toggle", "wire-body", "wire-status", "wire-peer", "peer-base", "freight-mode", "freight-error",
+    "wire-corridor-svg", "wire-corridor-origin", "wire-corridor-peer", "wire-corridor-receipt", "wire-corridor-result", "wire-corridor-desc", "fw-test-leak", "fw-test-injection", "fw-leak-count",
+  ];
+  const page = new Map(ids.map(id => {
     const element = new Element("div");
     element.setAttribute("id", id);
     return [id, element];
@@ -167,9 +178,9 @@ async function mountPanel(t) {
     getElementById: $,
     activeElement: null,
   });
-  globalThis.window.matchMedia = () => ({ matches: true });
+  globalThis.window.matchMedia = query => ({ matches: query.includes("prefers-reduced-motion"), addEventListener() {} });
   const before = { Node: globalThis.Node, location: globalThis.location };
-  Object.assign(globalThis, { Node: Element, location: { origin: SITE_BASE } });
+  Object.assign(globalThis, { Node: Element, location: new URL(SITE_BASE) });
   t.after(() => Object.assign(globalThis, before));
 
   const manifest = await readFile(path.join(ROOT, "peer", "agent-manifest.json"), "utf8");
@@ -181,15 +192,24 @@ async function mountPanel(t) {
   });
   t.mock.method(HarborQuoteClient, "base", async () => PEER_BASE);
   t.mock.method(HarborQuoteClient, "discover", async () => `${PEER_BASE}/harborquote`);
-  Object.assign(WirePanel, { consent: null, declined: null, result: null, guard: null, beacon: null, beaconDeclined: null, injection: null });
+  Object.assign(WirePanel, { latest: "handshake", corridorPrompt: null, consent: null, declined: null, result: null, guard: null, beacon: null, beaconDeclined: null, injection: null });
   await WirePanel.mount();
   const click = id => $(id).listeners.get("click")();
   return { $, click, frames: () => frames, bridge, spies, fetched };
 }
 
+function corridor({ $ }) {
+  const { attributes } = $("wire-corridor-svg");
+  return [attributes.get("data-operation"), attributes.get("data-state"), $("wire-corridor-result").textContent];
+}
+
 test("the panel's Decline sends nothing and shows the proof; Approve then runs the live calls", async t => {
   const panel = await mountPanel(t);
+  assert.deepEqual(corridor(panel), ["handshake", "idle", ""]);
+  assert.equal(panel.$("wire-corridor-origin").textContent, new URL(SITE_BASE).host);
+  assert.equal(panel.$("wire-corridor-peer").textContent, panel.$("wire-peer").textContent);
   await panel.click("wire-run");
+  assert.deepEqual(corridor(panel), ["handshake", "consent", "Awaiting consent"]);
   assert.equal(panel.$("wire-consent-origin").textContent, PEER_BASE);
   const card = panel.$("wire-consent-card").textContent;
   for (const name of [...SHIPMENT, "equipment", "hsCodes", "exporterTaxId", "marginFloorUsd", "commitmentNonce", "unitCostCents", "Approve & Call HarborQuote", "Decline — Send 0 Bytes"]) {
@@ -198,6 +218,7 @@ test("the panel's Decline sends nothing and shows the proof; Approve then runs t
   assert.deepEqual(panel.fetched, [], "asking contacts nobody");
 
   await panel.click("wire-decline");
+  assert.deepEqual(corridor(panel), ["handshake", "declined", "Declined · 0 sent"]);
   assert.deepEqual(counts(panel.spies), { connect: 0, request: 0, dispose: 0, fetch: 0 });
   assert.deepEqual([panel.frames(), panel.bridge.received, panel.bridge.listeners.size], [0, [], 0]);
   assert.ok(panel.$("wire-body").textContent.includes(`CONSENT DECLINED · 0 bytes sent to ${PEER_BASE} · bridge not contacted`));
@@ -208,6 +229,10 @@ test("the panel's Decline sends nothing and shows the proof; Approve then runs t
   await panel.click("wire-run");
   assert.ok(!panel.$("wire-body").textContent.includes("CONSENT DECLINED"), "a new card replaces the notice");
   await panel.click("wire-approve");
+  assert.deepEqual(corridor(panel), ["handshake", "verified", "Handshake verified"]);
+  panel.click("wire-toggle");
+  assert.equal(panel.$("wire-body").hidden, true);
+  assert.deepEqual(corridor(panel), ["handshake", "verified", "Handshake verified"]);
   assert.deepEqual(panel.fetched, [`${PEER_BASE}/agent-manifest.json`]);
   assert.equal(panel.spies.connect.mock.callCount(), 1);
   assert.equal(panel.frames(), 1);
@@ -269,4 +294,55 @@ test("the BeaconGrid consent button shows the approved targets and the Decline b
   assert.deepEqual([panel.frames(), panel.bridge.received], [0, []]);
   assert.match(panel.$("wire-body").textContent, /CONSENT DECLINED · 0 bytes sent to https:\/\/keyrook-labs.github.io\/beacongrid\//);
   assert.equal(WirePanel.evidence().beacon, null);
+});
+
+test("the SVG follows a BeaconGrid check from preparation through proof and an incomplete retry", async t => {
+  const panel = await mountPanel(t);
+  const run = panel.click("wire-beacon");
+  assert.deepEqual(corridor(panel), ["beacon", "preparing", "Preparing consent…"]);
+  await run;
+  assert.deepEqual(corridor(panel), ["beacon", "consent", "Awaiting consent"]);
+  assert.match(panel.$("wire-corridor-desc").textContent, /published HarborQuote at harborquote-peer\.pages\.dev/);
+
+  const report = { frames: [], shared: [], exchanges: [], verified: true };
+  t.mock.method(BeaconVerify, "answer", async () => {
+    assert.deepEqual(corridor(panel), ["beacon", "working", "Checking both sites…"]);
+    assert.equal(panel.$("fw-test-leak").disabled, true);
+    assert.equal(panel.$("fw-test-injection").disabled, true);
+    return { harbor: report, beacon: report, publisher: { state: "verified" } };
+  });
+  const assess = t.mock.method(BeaconVerify, "assess", () => ({ verified: true, checks: [] }));
+  await panel.click("wire-approve");
+  assert.deepEqual(corridor(panel), ["beacon", "verified", "Published peer verified"]);
+  assert.equal(panel.$("fw-test-leak").disabled, false);
+  assert.equal(panel.$("fw-test-injection").disabled, false);
+  assess.mock.mockImplementation(() => ({ verified: false, checks: [] }));
+  await panel.click("wire-beacon");
+  assert.deepEqual(corridor(panel), ["beacon", "consent", "Awaiting consent"]);
+  await panel.click("wire-approve");
+  assert.deepEqual(corridor(panel), ["beacon", "failed", "3-site check incomplete"]);
+});
+
+test("the privacy membrane triggers both guard drills and replaces the active SVG proof", async t => {
+  const markup = await readFile(path.join(ROOT, "site", "index.html"), "utf8");
+  assert.match(markup, /<svg id="wire-corridor-svg"[\s\S]*?<\/svg>\s*<\/div>\s*<p class="wire-status"[^>]*><\/p>\s*<div id="wire-body" hidden>/);
+  assert.match(markup, /OUTBOUND · <strong id="fw-public-count">6 PUBLIC<\/strong>/);
+  assert.match(markup, /SLY_DATA VAULT · <strong id="fw-leak-count">0 LEAKED<\/strong>/);
+  assert.match(markup, /id="fw-test-leak"[^>]*>Test Leak<\/button>/);
+  assert.match(markup, /id="fw-test-injection"[^>]*>Test Injection<\/button>/);
+
+  const panel = await mountPanel(t);
+  await panel.click("wire-run");
+  const consent = WirePanel.consent;
+  const leak = panel.click("fw-test-leak");
+  assert.deepEqual(corridor(panel), ["guard", "working", "Testing firewall…"]);
+  await leak;
+  assert.deepEqual(corridor(panel), ["guard", "blocked", "4 private blocked"]);
+  assert.equal(WirePanel.guard.probe.posted, false);
+  await panel.click("fw-test-injection");
+  assert.deepEqual(corridor(panel), ["inject", "blocked", "0 fields mutated"]);
+  assert.equal(panel.$("fw-leak-count").textContent, "0 LEAKED");
+  assert.equal(panel.$("wire-body").hidden, false);
+  assert.equal(WirePanel.consent, consent);
+  assert.deepEqual(counts(panel.spies), { connect: 0, request: 0, dispose: 0, fetch: 0 });
 });

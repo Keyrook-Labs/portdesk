@@ -821,10 +821,12 @@ export class DeskView {
   static renderFirewall(state) {
     const desk = DeskView.desk;
     const request = desk.freightRequest(DeskView.currentMode(state));
+    const entries = request.ok ? Object.entries(request.args) : [];
+    $("fw-public-count").textContent = `${entries.length} PUBLIC`;
     if (request.ok) {
       const bytes = new TextEncoder().encode(JSON.stringify(request.args)).length;
-      $("fw-shared").replaceChildren(...Object.entries(request.args).flatMap(([key, value]) => [h("dt", {}, key), h("dd", {}, String(value))]));
-      $("fw-shared-foot").textContent = `${Object.keys(request.args).length} fields · ${bytes} B JSON · ${state.freightQuote?.provenance.status === "bridge-verified" ? "Sent on your request" : "Sent only on request"}`;
+      $("fw-shared").replaceChildren(...entries.flatMap(([key, value]) => [h("dt", {}, key), h("dd", {}, String(value))]));
+      $("fw-shared-foot").textContent = `${entries.length} fields · ${bytes} B JSON · ${state.freightQuote?.provenance.status === "bridge-verified" ? "Sent on your request" : "Sent only on request"}`;
     } else {
       $("fw-shared").replaceChildren();
       $("fw-shared-foot").textContent = request.reason;
