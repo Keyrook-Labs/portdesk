@@ -1406,10 +1406,13 @@ export class Auditor {
       const key = value.split(".").pop();
       return constants.has(key) ? constants.get(key) : null;
     };
-    // A module that passes {availability, callerOrigins} to shared definitions.
+    // A module that passes {availability, callerOrigins} to shared definitions
+    // (either via object spread or agentify-dom's agent.definitions({...})).
     const spreadOrigins = text.match(/callerOrigins\s*:\s*([\w.]+|\[[^\]]*\])/);
     const spreadAvailability = text.match(/availability\s*:\s*["'](\w[\w-]*)["']/);
+    const usesDomDefinitions = /\.definitions\s*\(/.test(text);
     const defs = [];
+    const seen = new Set();
     const sliceObject = (body, fromIndex) => {
       let depth = 0;
       let quote = "";
@@ -1429,26 +1432,39 @@ export class Auditor {
       }
       return body.slice(fromIndex);
     };
+    const pushDef = (name, chunk, allowModuleDefaults = false) => {
+      if (seen.has(name)) return;
+      const effect = chunk.match(/\beffect\s*:\s*["'](read|write|irreversible)["']/);
+      const description = chunk.match(/\bdescription\s*:\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/);
+      if (!effect || !description) return;
+      const descText = description[1] ?? description[2] ?? "";
+      const origins = chunk.match(/callerOrigins\s*:\s*([\w.]+|\[[^\]]*\])/);
+      const availability = chunk.match(/availability\s*:\s*["'](\w[\w-]*)["']/);
+      const spread = allowModuleDefaults || /\.\.\.\s*\w+/.test(chunk);
+      seen.add(name);
+      defs.push({
+        name,
+        effect: effect[1],
+        description: descText,
+        availability: availability ? availability[1] : (spread && spreadAvailability ? spreadAvailability[1] : "local-only"),
+        callerOrigins: origins ? resolve(origins[1]) : (spread && spreadOrigins ? resolve(spreadOrigins[1]) : []),
+        chunk,
+      });
+    };
     for (const [, body] of texts) {
       const starts = [...body.matchAll(/\bname\s*:\s*["']([A-Za-z][\w-]*)["']/g)];
       for (let i = 0; i < starts.length; i += 1) {
-        const chunk = sliceObject(body, starts[i].index);
-        const effect = chunk.match(/\beffect\s*:\s*["'](read|write|irreversible)["']/);
-        const description = chunk.match(/\bdescription\s*:\s*"((?:[^"\\]|\\.)*)"/);
-        if (!effect || !description) {
-          continue;
+        pushDef(starts[i][1], sliceObject(body, starts[i].index), usesDomDefinitions);
+      }
+      // agentify-dom declarative action maps: { action_name: { effect: "read", description: "..." } }
+      for (const match of body.matchAll(/(?:^|[,{\n\s])["']?([A-Za-z][A-Za-z0-9_-]*)["']?\s*:\s*\{/gm)) {
+        const key = match[1];
+        if (key === "actions" || key === "params" || key === "properties") continue;
+        const openBrace = match.index + match[0].length;
+        const chunk = sliceObject(body, openBrace);
+        if (/\beffect\s*:/.test(chunk) && /\bdescription\s*:/.test(chunk) && !/\bname\s*:/.test(chunk)) {
+          pushDef(key, chunk, usesDomDefinitions);
         }
-        const origins = chunk.match(/callerOrigins\s*:\s*([\w.]+|\[[^\]]*\])/);
-        const availability = chunk.match(/availability\s*:\s*["'](\w[\w-]*)["']/);
-        const spread = /\.\.\.\s*\w+/.test(chunk);
-        defs.push({
-          name: starts[i][1],
-          effect: effect[1],
-          description: description[1],
-          availability: availability ? availability[1] : (spread && spreadAvailability ? spreadAvailability[1] : "local-only"),
-          callerOrigins: origins ? resolve(origins[1]) : (spread && spreadOrigins ? resolve(spreadOrigins[1]) : []),
-          chunk,
-        });
       }
     }
     return defs;

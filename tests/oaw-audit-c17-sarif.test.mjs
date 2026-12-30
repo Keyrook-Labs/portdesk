@@ -113,3 +113,54 @@ test("meshToSvg renders escaped inline SVG with provider and mutual trust edges"
   assert.ok(!svg.includes("<img "));
   assert.ok(svg.includes("&lt;img"));
 });
+
+test("C06 parses agentify-dom declarative action maps with agent.definitions() and catches wildcard writes", async () => {
+  const baseManifest = {
+    brand: "Fieldcraft Test",
+    deployment: { mode: "static" },
+    peer_policy: { mode: "closed" },
+    llm_router: { base_url: "https://api.otari.ai/api/v1", byok_router: "https://api.otari.ai/api/v1", mock: false },
+    actions: { version: 1, module: "./site-actions.js", bridge: "./bridge/action-bridge.html", agentTools: ["list_services", "mutate_order"] },
+    networks: [{ name: "demo", front_man: "front", hocon: "./demo.network.json" }],
+  };
+  const bridge = `
+import { createDomAgent } from "../lib/agentify-dom.js";
+import { publicReadSpecs } from "../core.js";
+class BridgeActions {
+  static EVERY_SITE = ["*"];
+  static registerActions(actions) {
+    const agent = createDomAgent({ actions: publicReadSpecs() });
+    for (const def of agent.definitions({ availability: "bridge", callerOrigins: BridgeActions.EVERY_SITE })) {
+      actions.register(def);
+    }
+  }
+}
+export const registerActions = BridgeActions.registerActions;`;
+  const readCore = `export function publicReadSpecs() {
+    return {
+      list_services: { effect: "read", description: "Read public services.", params: {}, run: () => ({}) },
+    };
+  }`;
+  const writeCore = `export function publicReadSpecs() {
+    return {
+      mutate_order: { effect: "write", description: "Mutate order.", params: {}, run: () => ({}) },
+    };
+  }`;
+  const rPass = await Auditor.audit(memSource({
+    "agent-manifest.json": JSON.stringify(baseManifest),
+    "bridge/bridge-actions.js": bridge,
+    "core.js": readCore,
+  }));
+  const c06Pass = rPass.checks.find((c) => c.id === "C06");
+  assert.equal(c06Pass.status, "PASS", findingsText(c06Pass));
+  assert.match(findingsText(c06Pass), /list_services: read shared with "\*"/);
+
+  const rFail = await Auditor.audit(memSource({
+    "agent-manifest.json": JSON.stringify(baseManifest),
+    "bridge/bridge-actions.js": bridge,
+    "core.js": writeCore,
+  }));
+  const c06Fail = rFail.checks.find((c) => c.id === "C06");
+  assert.equal(c06Fail.status, "FAIL", findingsText(c06Fail));
+  assert.match(findingsText(c06Fail), /mutate_order: write action is shared with every site/);
+});
