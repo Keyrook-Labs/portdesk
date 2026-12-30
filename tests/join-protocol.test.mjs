@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { evaluateFreightPeer, REQUIRED_FREIGHT_ACTIONS } from "../site/join.js";
+import { Auditor } from "../tools/oaw-audit/auditor.mjs";
+import { DirSource } from "../tools/oaw-audit/cli.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+test("HarborQuote reference peer passes PortDesk Open Freight Peer compatibility check", async () => {
+  const peerDir = path.join(ROOT, "peer");
+  const report = await Auditor.audit(new DirSource(peerDir));
+  const bridgeSrc = await readFile(path.join(peerDir, "bridge/bridge-actions.js"), "utf8");
+  const verdict = evaluateFreightPeer(report, bridgeSrc);
+  assert.equal(verdict.tier, "ready");
+  assert.equal(verdict.oawScore, 100);
+  assert.deepEqual(verdict.missingRequired, []);
+  assert.ok(verdict.checks.every(c => c.status === "PASS"));
+});
+
+test("A generic OAW site missing freight actions is flagged blocked on FP-3", () => {
+  const syntheticReport = {
+    summary: { score: 85, status: "WARN" },
+    checks: [
+      { id: "C01", status: "PASS", detail: "ok" },
+      { id: "C02", status: "PASS", detail: "ok" },
+      { id: "C05", status: "PASS", detail: "ok" },
+      { id: "C06", status: "PASS", detail: "read-only *" },
+      { id: "C13", status: "PASS", detail: "clean" },
+      { id: "C16", status: "WARN", detail: "no attestation" },
+    ],
+  };
+  const verdict = evaluateFreightPeer(syntheticReport, 'actions.register({ name: "list_books", effect: "read" })');
+  assert.equal(verdict.tier, "blocked");
+  assert.deepEqual(verdict.missingRequired, [...REQUIRED_FREIGHT_ACTIONS]);
+  assert.equal(verdict.checks.find(c => c.id === "FP-3").status, "FAIL");
+});
+
+test("A custom third-party bridge exposing required freight actions without attestation yields partial", () => {
+  const report = {
+    summary: { score: 97, status: "WARN" },
+    checks: [
+      { id: "C01", status: "PASS", detail: "ok" },
+      { id: "C02", status: "PASS", detail: "ok" },
+      { id: "C05", status: "PASS", detail: "ok" },
+      { id: "C06", status: "PASS", detail: "read-only *" },
+      { id: "C13", status: "PASS", detail: "clean" },
+      { id: "C16", status: "WARN", detail: "no attestation.json" },
+    ],
+  };
+  const src = `
+    actions.register({ name: "get_carrier_lanes", effect: "read", callerOrigins: ["*"] });
+    actions.register({ name: "quote_freight_shipment", effect: "read", callerOrigins: ["*"] });
+  `;
+  const verdict = evaluateFreightPeer(report, src);
+  assert.equal(verdict.tier, "partial");
+  assert.equal(verdict.checks.find(c => c.id === "FP-3").status, "PASS");
+  assert.equal(verdict.checks.find(c => c.id === "FP-5").status, "WARN");
+});
+
+test("PortDesk site includes Open Graph tags and join.html protocol link", async () => {
+  const html = await readFile(path.join(ROOT, "site/index.html"), "utf8");
+  assert.match(html, /property="og:image"/);
+  assert.match(html, /href="join\.html"/);
+});

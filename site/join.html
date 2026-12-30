@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Connect any Open Agentic Website freight forwarder or customs verifier to PortDesk: read-only action bridge contract, sly_data boundary, ECDSA P-256 attestation, and live compatibility checker.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="PortDesk · Open Freight Peer Protocol">
+    <meta property="og:description" content="Connect any Open Agentic Website freight desk to PortDesk. Live compatibility checker, read-only bridge schema, and 15-line agentify-dom boilerplate.">
+    <meta property="og:image" content="https://keyrook-labs.github.io/portdesk/og-card.png">
+    <meta property="og:url" content="https://keyrook-labs.github.io/portdesk/join.html">
+    <meta name="twitter:card" content="summary_large_image">
+    <title>PortDesk · Open Freight Peer Protocol (Join)</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <style>
+      .join-wrap { max-width: 1180px; margin: 0 auto; padding: 0 18px 32px; }
+      .join-wrap .masthead { padding: 14px 0 12px; }
+      .join-wrap .sheet { padding: 16px 18px; margin-top: 12px; min-width: 0; }
+      .join-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 14px; margin-top: 12px; align-items: start; }
+      .join-grid > * { min-width: 0; margin-top: 0 !important; }
+      .join-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 10px 0 0; }
+      .join-step { border: 1px solid var(--rule); border-radius: 4px; padding: 9px 11px; background: var(--paper-2, #fbfaf7); }
+      .join-step .k { font: 700 10.5px/1.2 var(--mono); color: var(--accent, #9a3412); letter-spacing: .06em; text-transform: uppercase; }
+      .join-step h3 { margin: 3px 0 3px; font-size: 13.5px; }
+      .join-step p { margin: 0; font-size: 12px; color: var(--ink-muted, #475569); line-height: 1.4; }
+      .join-form { display: flex; gap: 8px; flex-wrap: nowrap; margin: 8px 0 8px; }
+      .join-form input { flex: 1 1 auto; min-width: 0; font: 12.5px var(--mono); padding: 7px 10px; border: 1px solid var(--rule); border-radius: 3px; background: #fff; }
+      .join-form button { flex: 0 0 auto; white-space: nowrap; }
+      .join-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+      .join-verdict { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border: 1px solid var(--rule); border-radius: 4px; margin: 6px 0 8px; background: #f8fafc; font-size: 12.5px; }
+      .join-verdict[data-tier="ready"] { border-color: #15803d; background: #f0fdf4; }
+      .join-verdict[data-tier="partial"] { border-color: #b45309; background: #fffbeb; }
+      .join-verdict[data-tier="blocked"] { border-color: #b91c1c; background: #fef2f2; }
+      .join-badge { font: 700 10.5px/1 var(--mono); padding: 3px 7px; border-radius: 3px; letter-spacing: .05em; text-transform: uppercase; border: 1px solid currentColor; white-space: nowrap; }
+      .join-badge.pass { color: #15803d; background: #dcfce7; }
+      .join-badge.warn { color: #b45309; background: #fef3c7; }
+      .join-badge.fail { color: #b91c1c; background: #fee2e2; }
+      .join-checks { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+      .join-checks th, .join-checks td { padding: 6px 7px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+      .join-checks th { font: 600 10.5px var(--mono); text-transform: uppercase; color: var(--ink-muted, #475569); }
+      .join-code { position: relative; margin-top: 10px; min-width: 0; }
+      .join-code pre { margin: 0; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 4px; background: #0f172a; color: #e2e8f0; font: 11px/1.45 var(--mono); overflow-x: auto; max-width: 100%; box-sizing: border-box; }
+      .join-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+      .join-box { border: 1px solid var(--rule); border-radius: 4px; padding: 8px 10px; background: #fff; min-width: 0; }
+      .join-box h4 { margin: 0 0 5px; font: 700 10.5px var(--mono); text-transform: uppercase; letter-spacing: .04em; }
+      .join-box.pub h4 { color: #0f766e; }
+      .join-box.priv h4 { color: #9a3412; }
+      .join-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+      .join-pill { font: 11px var(--mono); padding: 2px 6px; border-radius: 3px; border: 1px solid var(--rule); background: #f8fafc; }
+      @media (max-width: 900px) { .join-grid, .join-steps, .join-split { grid-template-columns: minmax(0, 1fr); } }
+    </style>
+    <script type="module" src="join.js"></script>
+  </head>
+  <body>
+    <div class="protocol-bar">
+      <span>Open Agentic Website · MVP profile 0.3</span>
+      <span>PortDesk Open Freight Peer Protocol</span>
+      <span><a href="./">← Back to PortDesk Filing Desk</a></span>
+    </div>
+    <div class="join-wrap">
+      <header class="masthead">
+        <div class="wordmark">
+          <svg class="mark" viewBox="0 0 40 40" aria-hidden="true"><rect x="1" y="1" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 26h24l-4 6H12z M20 8v16 M20 9l9 12H20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          <div>
+            <div class="brand-line">
+              <p class="brand">PortDesk · Join the Trade Corridor</p>
+            </div>
+            <p class="tagline">Open Freight Peer Specification &amp; Live Browser Compatibility Tester</p>
+          </div>
+        </div>
+        <div>
+          <a class="button-ink small" href="./">Open Live Filing Desk</a>
+        </div>
+      </header>
+
+      <section class="sheet">
+        <p class="form-no">Form PD-J · Federation Contract</p>
+        <h2>How any third-party freight forwarder joins PortDesk</h2>
+        <p class="fine">PortDesk ships with HarborQuote on Cloudflare Pages as its reference freight peer, but the trade corridor is open: any HTTPS Open Agentic Website that implements two read-only bridge actions and respects the zero-secret boundary can quote shipments directly for PortDesk visitors.</p>
+        <div class="join-steps">
+          <article class="join-step">
+            <div class="k">Step 01 · Read-Only Bridge</div>
+            <h3>Expose freight reads via <code>callerOrigins: ["*"]</code></h3>
+            <p>Publish <code>get_carrier_lanes</code> and <code>quote_freight_shipment</code> with <code>effect: "read"</code>. Never expose booking or settlement writes cross-origin.</p>
+          </article>
+          <article class="join-step">
+            <div class="k">Step 02 · Privacy Boundary</div>
+            <h3>Quote from 6 cargo fields only</h3>
+            <p>PortDesk strips wholesale cost, tax ID, buyer margin, and supplier terms before <code>postMessage</code>. Your bridge only receives physical shipment dimensions and port codes.</p>
+          </article>
+          <article class="join-step">
+            <div class="k">Step 03 · Publisher Seal</div>
+            <h3>Sign <code>attestation.json</code> (ECDSA P-256)</h3>
+            <p>Publish SHA-256 digests of your manifest, network, and bridge signed with ES256 so PortDesk and BeaconGrid verify your origin cryptographically.</p>
+          </article>
+        </div>
+      </section>
+
+      <div class="join-grid">
+        <section class="sheet" aria-labelledby="tester-heading">
+          <p class="form-no">Live Client-Direct Check · oaw-audit 2.6</p>
+          <h2 id="tester-heading">Test any Open Agentic Website live</h2>
+          <p class="fine">Fetches your site directly from this browser (no proxy, no keys) and checks OAW MVP 0.3 conformance, read-only bridge actions, ECDSA P-256 attestation, and PortDesk Freight Peer readiness.</p>
+          <form id="join-form" class="join-form">
+            <label for="join-url" class="visually-hidden">Freight peer URL</label>
+            <input id="join-url" type="url" value="https://harborquote-peer.pages.dev/" required spellcheck="false">
+            <button type="submit" id="join-run" class="button-ink">Test Peer</button>
+          </form>
+          <div class="join-presets" role="group" aria-label="Preset peers">
+            <span class="fine">Presets:</span>
+            <button type="button" class="audit-chip" data-peer="https://harborquote-peer.pages.dev/">HarborQuote (Reference)</button>
+            <button type="button" class="audit-chip" data-peer="https://keyrook-labs.github.io/beacongrid/">BeaconGrid</button>
+            <button type="button" class="audit-chip" data-peer="https://andrewyghub.github.io/verimesh-agentic-web/">VeriMesh (PR #495)</button>
+            <button type="button" class="audit-chip" data-peer="https://taught-elsewhere.pages.dev/">Taught Elsewhere</button>
+          </div>
+          <div id="join-results" aria-live="polite"></div>
+        </section>
+
+        <section class="sheet" aria-labelledby="contract-heading">
+          <p class="form-no">Wire Contract &amp; Starter Snippet</p>
+          <h2 id="contract-heading">Required Bridge Actions &amp; Boundary</h2>
+          <table class="join-checks">
+            <thead><tr><th>Action</th><th>Effect</th><th>Required inputs</th></tr></thead>
+            <tbody>
+              <tr><td><code>get_carrier_lanes</code></td><td><code>read</code></td><td>Optional <code>originPort</code>, <code>destinationPort</code></td></tr>
+              <tr><td><code>quote_freight_shipment</code></td><td><code>read</code></td><td><code>originPort</code>, <code>destinationPort</code>, <code>mode</code>, <code>cargoClass</code>, <code>grossKg</code>, <code>volumeM3</code></td></tr>
+              <tr><td><code>quote_voyage</code> <span class="fine">(opt)</span></td><td><code>read</code></td><td>Shipment fields + optional <code>hsCodes[]</code></td></tr>
+              <tr><td><code>check_port_congestion</code> <span class="fine">(opt)</span></td><td><code>read</code></td><td>Optional <code>port</code> UN/LOCODE</td></tr>
+            </tbody>
+          </table>
+
+          <div class="join-split">
+            <div class="join-box pub">
+              <h4>Outbound · 6 Public Cargo Fields</h4>
+              <div class="join-pills">
+                <span class="join-pill">originPort</span>
+                <span class="join-pill">destinationPort</span>
+                <span class="join-pill">mode</span>
+                <span class="join-pill">cargoClass</span>
+                <span class="join-pill">grossKg</span>
+                <span class="join-pill">volumeM3</span>
+              </div>
+            </div>
+            <div class="join-box priv">
+              <h4>sly_data Vault · 0 Bytes Sent</h4>
+              <div class="join-pills">
+                <span class="join-pill">supplierCostUsd</span>
+                <span class="join-pill">buyerMarginPct</span>
+                <span class="join-pill">exporterTaxId</span>
+                <span class="join-pill">settlementTerms</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="join-code">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <span class="form-no" style="margin:0">Drop-in <code>bridge/bridge-actions.js</code> snippet</span>
+              <button type="button" id="copy-snippet" class="button-outline small">Copy snippet</button>
+            </div>
+            <pre id="peer-snippet">export function registerActions(actions) {
+  actions.register({
+    name: "get_carrier_lanes",
+    description: "Read public freight lanes. Changes nothing.",
+    effect: "read", availability: "bridge", callerOrigins: ["*"],
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+    execute: () => ({ lanes: [{ origin: "VNCLI", destination: "NLRTM", usd40RF: 4650 }] })
+  });
+  actions.register({
+    name: "quote_freight_shipment",
+    description: "Quote freight from 6 cargo fields. Does not book.",
+    effect: "read", availability: "bridge", callerOrigins: ["*"],
+    inputSchema: {
+      type: "object", additionalProperties: false,
+      required: ["originPort", "destinationPort", "mode", "cargoClass", "grossKg", "volumeM3"],
+      properties: {
+        originPort: { type: "string" }, destinationPort: { type: "string" },
+        mode: { type: "string" }, cargoClass: { type: "string" },
+        grossKg: { type: "integer" }, volumeM3: { type: "number" }
+      }
+    },
+    execute: (q) => ({ ...q, totalUsd: 4820, quoteToken: "HQ-DEMO-1" })
+  });
+}</pre>
+          </div>
+        </section>
+      </div>
+    </div>
+  </body>
+</html>

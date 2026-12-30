@@ -90,6 +90,10 @@ export class AuditorPanel {
         "vs SymbioMesh", h("span", { class: "audit-chip-host" }, "partner mesh")),
       h("button", { type: "button", class: "audit-chip", id: "compare-ht", onclick: () => runCompare(here, "https://hanoi-trip.hanoi-trip-agentic-web.workers.dev/", "PortDesk", "Hanoi Trip") },
         "vs Hanoi Trip", h("span", { class: "audit-chip-host" }, "5-origin net")),
+      h("button", { type: "button", class: "audit-chip", id: "compare-vm", onclick: () => runCompare(here, "https://andrewyghub.github.io/verimesh-agentic-web/", "PortDesk", "VeriMesh") },
+        "vs VeriMesh", h("span", { class: "audit-chip-host" }, "PR #495")),
+      h("button", { type: "button", class: "audit-chip", id: "compare-te", onclick: () => runCompare(here, "https://taught-elsewhere.pages.dev/", "PortDesk", "Taught Elsewhere") },
+        "vs Taught Else", h("span", { class: "audit-chip-host" }, "PR #497")),
       h("button", { type: "button", class: "audit-chip", id: "audit-keyrook-suite", onclick: async () => {
         const ticket = ++AuditorPanel.runs;
         const targets = [
