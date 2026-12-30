@@ -1,4 +1,4 @@
-# PortDesk v2.5.0 & HarborQuote
+# PortDesk v2.6.0 & HarborQuote
 
 > **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/) · **[30-Second Judge Fast-Path](JUDGE.md)**
 
@@ -37,7 +37,7 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 - **Publisher attestation.** Both sites sign their agent files with ECDSA P-256. A header
   pill verifies the signature in your browser, and BeaconGrid's prober scores both hosted
   builds 100/100 **Attested** ([details](#publisher-attestation)).
-- **oaw-audit** (`tools/oaw-audit/`) runs 14 checks (`C01–C14`) on a local folder or a live URL,
+- **oaw-audit** (`tools/oaw-audit/`) runs 15 checks (`C01–C15`) on a local folder or a live URL,
   validating against the Open Agentic Web reference runtime and action-bridge profile
   ([MVP 0.3](#mvp-profile-03-conformance)). PortDesk also runs it in the browser from
   its **Spec Auditor** drawer, with one-click chips for PortDesk, HarborQuote
@@ -48,11 +48,18 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
 
+## What's new in v2.6.0
+
+- **oaw-audit 2.4.0** adds C15, Network Integrity & Directed Partner Mesh Hygiene. It checks duplicate agent names, `front_man` binding, tool references, and partner URLs against Cognizant PRs #417, #419, and #421. PortDesk and HarborQuote pass all 15 checks.
+- **Verify Partner Mesh** in the Spec Auditor and `--mesh` on the CLI probe up to eight declared HTTPS partner origins and report reachability, published peer policy, and return declarations. The drawer also adds **PortDesk vs SymbioMesh**.
+
 ## New in v2.5.0 · Wave 16 (`oaw-audit 2.3.0` C14 Multi-Hop Partner Audit + Stress Memo & Blind Approver Envelope)
 
 - **`oaw-audit 2.3.0` Check `C14` (Delegated Partner Reachability & Consent Coverage):** Mirrors upstream `cognizant-ai-labs/agentic-web` PR #487 via cycle-guarded BFS from `front_man` across every specialist agent in `.network.json`, verifying that every direct OR multi-hop delegated partner carries a `link_labels` consent label and `allowed_peers` coverage and catching orphaned unreachable partner URLs (`14/14 checks`, `100/100 PASS, 0 WARN` on PortDesk & HarborQuote).
 - **1-Click `Copy Stress Memo` (SlyGuard-Verified):** Inside Schedule D's FX & Freight Stress-Test Sandbox, exporters can copy a boardroom sensitivity memo verified through `ComplianceReview.leaks` + `SlyGuard` to guarantee `0` private `sly_data` fields leak.
 - **Compliance Approver Blind Downside Stress Envelope (`+10% FX / +20% Freight`):** Inside the blind **Compliance Approver** role, approvers now see the worst-case public landed-cost and customs-settlement envelope while remaining 100% blind to private supplier cost, tax ID, and margin floor (`✓ Screen searched: 0 private values`).
+
+![PortDesk v2.6.0 Spec Auditor (oaw-audit 2.4, C01–C15) with Verify Partner Mesh live Directed Partner Mesh Matrix and PortDesk vs SymbioMesh head-to-head compare](docs_dev/screenshot-partner-mesh-v26.png)
 
 ![PortDesk v2.5.0 Blind Compliance Approver (Form PD-R) showing the public Downside Stress Envelope (+10% FX / +20% Freight), EVFTA saving vs MFN, redacted exporter-private sly_data fields, and Screen searched: 0 private values](docs_dev/screenshot-approver-envelope-v25.png)
 
@@ -375,6 +382,7 @@ node tools/oaw-audit/cli.mjs https://example.org/ --json           # any CORS-en
 node tools/oaw-audit/cli.mjs https://example.org/ --badge          # README badge, linked to a re-audit
 node tools/oaw-audit/cli.mjs site --badge --audit-url https://example.org/   # the same for a folder
 node tools/oaw-audit/cli.mjs site --badge-svg --out badge.svg      # the SVG badge itself
+node tools/oaw-audit/cli.mjs --mesh https://example.org/ --md      # directed partner matrix
 npm run audit                                                      # site/ and peer/
 ```
 
@@ -390,7 +398,7 @@ profile, as the agentify-website skill builds it. C04 and C05 compare `runtime/`
 bridge page with those references. MVP 0.3 itself allows other runtimes, so a site that
 fails only C04 or C05 may still conform to the specification.
 
-Both sites pass all 13 checks with a score of 100/100, 0 WARN and 0 FAIL.
+Both sites pass all 15 checks with a score of 100/100, 0 WARN and 0 FAIL.
 
 | Check | What it verifies | PortDesk | HarborQuote |
 | --- | --- | --- | --- |
@@ -407,7 +415,9 @@ Both sites pass all 13 checks with a score of 100/100, 0 WARN and 0 FAIL.
 | C11 | `sly_data` privacy boundary: every agent and REST tool | PASS | PASS |
 | C12 | Hosting headers (CORS, worker CSP, framing) | PASS | PASS |
 | C13 | Prompt-injection and hidden-Unicode surface scan | PASS | PASS |
-| | **Total** | **13/13** | **13/13** |
+| C14 | Delegated partner reachability and consent coverage | PASS | PASS |
+| C15 | Network integrity and directed partner mesh hygiene | PASS | PASS |
+| | **Total** | **15/15** | **15/15** |
 
 On the local build, C09 adds a note that `http://localhost:8081/harborquote` works only on
 this machine. `npm run build:pages` replaces it with the hosted https URL.

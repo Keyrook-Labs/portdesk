@@ -12,7 +12,7 @@ import { copyFile, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { signSources } from "./sign-attestations.mjs";
-import { Auditor } from "../tools/oaw-audit/auditor.mjs";
+import { AUDIT_CHECK_COUNT, Auditor } from "../tools/oaw-audit/auditor.mjs";
 import { badgeFile, badgeSvg } from "../tools/oaw-audit/badge.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -54,11 +54,11 @@ export async function syncAuditor() {
 }
 
 /**
- * Every result the 12 checks can give, one per badge image.
+ * Every result the current checks can give, one per badge image.
  *
  * :return: Report summaries with distinct badge file names.
  */
-export function badgeResults(checks = 14) {
+export function badgeResults(checks = AUDIT_CHECK_COUNT) {
   const results = new Map();
   for (let pass = 0; pass <= checks; pass += 1) {
     for (let warn = 0; pass + warn <= checks; warn += 1) {

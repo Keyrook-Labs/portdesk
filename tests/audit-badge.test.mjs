@@ -17,9 +17,9 @@ import { DirSource } from "../tools/oaw-audit/cli.mjs";
 import { ROOT } from "./helpers.mjs";
 
 const CLI = path.join(ROOT, "tools", "oaw-audit", "cli.mjs");
-const PASS = Auditor.summarize(14, 0, 0);
-const WARN = Auditor.summarize(13, 1, 0);
-const FAIL = Auditor.summarize(13, 0, 1);
+const PASS = Auditor.summarize(15, 0, 0);
+const WARN = Auditor.summarize(14, 1, 0);
+const FAIL = Auditor.summarize(14, 0, 1);
 const IMAGE = `${PORTDESK_URL}badges/oaw-audit-100-pass.svg`;
 
 // One broken copy of HarborQuote per status: no _headers warns C12, an edited runtime fails C04.
@@ -47,7 +47,7 @@ async function cli(...args) {
 
 test("a badge is a self-contained, deterministic SVG in the color of its result", () => {
   assert.deepEqual(BADGE_COLORS, { PASS: "#0B7048", WARN: "#A0601A", FAIL: "#B4322A" }, "emerald, amber, crimson");
-  for (const [summary, text] of [[PASS, "100/100 PASS"], [WARN, "96/100 WARN"], [FAIL, "93/100 FAIL"]]) {
+  for (const [summary, text] of [[PASS, "100/100 PASS"], [WARN, "97/100 WARN"], [FAIL, "93/100 FAIL"]]) {
     const svg = badgeSvg(summary);
     assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="\d+" height="20" /);
     assert.ok(svg.endsWith("</svg>\n"));
@@ -67,7 +67,7 @@ test("real audits give PASS 100/100, WARN and FAIL badges", async t => {
   const audit = async folder => Auditor.audit(new DirSource(folder));
   const reports = [
     [await audit(path.join(ROOT, "peer")), "PASS", 100],
-    [await audit(await brokenCopy(t, "WARN")), "WARN", 96],
+    [await audit(await brokenCopy(t, "WARN")), "WARN", 97],
     [await audit(await brokenCopy(t, "FAIL")), "FAIL", 93],
   ];
   for (const [report, status, score] of reports) {
@@ -111,7 +111,7 @@ test("the README snippet shows the hosted badge and links to a live re-audit", (
   assert.equal(auditPermalink("data:text/html,x"), null);
 });
 
-test("site/badges holds one image for every result the 14 checks can give", async () => {
+test("site/badges holds one image for every result the 15 checks can give", async () => {
   const results = badgeResults();
   assert.ok(results.length >= 36);
   assert.deepEqual((await readdir(path.join(ROOT, "site", "badges"))).sort(), results.map(badgeFile).sort());
@@ -199,7 +199,7 @@ test("the CLI prints the badge as Markdown with --badge and as SVG with --badge-
   const warning = await brokenCopy(t, "WARN");
   const lenient = await cli(warning, "--badge");
   assert.equal(lenient.code, 0);
-  assert.ok(lenient.stdout.startsWith("![oaw-audit 96/100 WARN]("));
+  assert.ok(lenient.stdout.startsWith("![oaw-audit 97/100 WARN]("));
   assert.equal((await cli(warning, "--badge", "--strict")).code, 1);
 
   for (const value of ["javascript:alert(1)", "http://example.org/"]) {

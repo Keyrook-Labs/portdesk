@@ -5,7 +5,7 @@
 // In a browser it reads the code without running it (static analysis).
 // Opening PortDesk with ?audit=<address> runs that audit, and each result has a link that
 // does so again and a README badge.
-import { Auditor, UrlSource, toMarkdown } from "./vendor/oaw-audit/auditor.mjs";
+import { AUDIT_CHECK_COUNT, Auditor, UrlSource, toMarkdown } from "./vendor/oaw-audit/auditor.mjs";
 import { PORTDESK_URL, auditPermalink, auditTarget, badgeFile, badgeMarkdown, badgeSvg } from "./vendor/oaw-audit/badge.mjs";
 import { DeskView, h } from "./desk-view.js";
 
@@ -48,10 +48,11 @@ export class AuditorPanel {
       }
     };
     const runCompare = async (urlA, urlB, labelA, labelB) => {
+      input.value = urlA;
       for (const chip of chips.querySelectorAll("button")) {
         chip.setAttribute("aria-pressed", "false");
       }
-      results.replaceChildren(h("p", { class: "fine" }, `Comparing ${labelA} vs ${labelB} across all 14 checks …`));
+      results.replaceChildren(h("p", { class: "fine" }, `Comparing ${labelA} vs ${labelB} across all ${AUDIT_CHECK_COUNT} checks …`));
       const ticket = ++AuditorPanel.runs;
       try {
         const [srcA, srcB] = await Promise.all([UrlSource.resolve(urlA), UrlSource.resolve(urlB)]);
@@ -74,7 +75,7 @@ export class AuditorPanel {
       ...AuditorPanel.sites(here).map(site => h("button", { type: "button", class: "audit-chip", "data-url": site.url, title: site.url, "aria-pressed": "false", "aria-label": `${site.name} (${site.where})`, onclick: () => run(site.url) },
         site.name, h("span", { class: "audit-chip-host" }, site.where))));
     const compareBar = h("div", { class: "audit-chips audit-compare-bar", role: "group", "aria-label": "Compare two sites" },
-      h("span", { class: "audit-chips-label" }, "Head-to-head compare (C01–C14)"),
+      h("span", { class: "audit-chips-label" }, "Head-to-head compare (C01–C15)"),
       h("button", { type: "button", class: "audit-chip", id: "compare-hq", onclick: () => runCompare(here, "https://harborquote-peer.pages.dev/", "PortDesk", "HarborQuote") },
         "PortDesk vs HarborQuote", h("span", { class: "audit-chip-host" }, "2-origin pair")),
       h("button", { type: "button", class: "audit-chip", id: "compare-bg", onclick: () => runCompare(here, "https://keyrook-labs.github.io/beacongrid/", "PortDesk", "BeaconGrid") },
@@ -84,15 +85,38 @@ export class AuditorPanel {
       h("button", { type: "button", class: "audit-chip", id: "compare-lg", onclick: () => runCompare(here, "https://landedgate.pages.dev/", "PortDesk", "LandedGate") },
         "PortDesk vs LandedGate", h("span", { class: "audit-chip-host" }, "export peer")),
       h("button", { type: "button", class: "audit-chip", id: "compare-r7", onclick: () => runCompare(here, "https://r7ai.xyz/agentic/", "PortDesk", "R7 Trust Mesh") },
-        "PortDesk vs R7 Mesh", h("span", { class: "audit-chip-host" }, "trust mesh")));
+        "PortDesk vs R7 Mesh", h("span", { class: "audit-chip-host" }, "trust mesh")),
+      h("button", { type: "button", class: "audit-chip", id: "compare-sm", onclick: () => runCompare(here, "https://symbiomesh-plant.vercel.app/", "PortDesk", "SymbioMesh") },
+        "PortDesk vs SymbioMesh", h("span", { class: "audit-chip-host" }, "partner mesh")));
+    const meshButton = h("button", { id: "audit-mesh-btn", type: "button", class: "button-outline small", onclick: async () => {
+      const currentUrl = auditTarget(input.value);
+      const ticket = ++AuditorPanel.runs;
+      if (!currentUrl.ok) {
+        results.replaceChildren(h("p", { class: "form-error", role: "alert" }, currentUrl.reason));
+        return;
+      }
+      results.replaceChildren(h("p", { class: "fine" }, `Verifying the partner mesh for ${currentUrl.url} …`));
+      meshButton.disabled = true;
+      try {
+        const mesh = await Auditor.auditMesh(currentUrl.url);
+        if (ticket === AuditorPanel.runs) results.replaceChildren(AuditorPanel.renderMesh(mesh));
+      } catch (error) {
+        if (ticket === AuditorPanel.runs) {
+          results.replaceChildren(h("p", { class: "form-error", role: "alert" }, `Could not verify the partner mesh: ${error.message}`));
+        }
+      } finally {
+        meshButton.disabled = false;
+      }
+    } }, "Verify Partner Mesh");
     dialog.replaceChildren(h("div", { class: "drawer-inner" },
       h("header", { class: "drawer-head" },
-        h("div", {}, h("p", { class: "form-no" }, "oaw-audit 2.3 · community tool"), h("h2", { id: "auditor-heading" }, "Spec Auditor")),
+        h("div", {}, h("p", { class: "form-no" }, "oaw-audit 2.4 · community tool"), h("h2", { id: "auditor-heading" }, "Spec Auditor")),
         h("button", { type: "button", class: "button-outline small", onclick: () => dialog.close() }, "Close")),
-      h("p", { class: "fine" }, "Fourteen checks against the Open Agentic Web MVP profile 0.3 plus security: manifest, network file, discovery parity, reference runtime and bridge, callerOrigins, irreversible guards, anti-patterns/secrets, partner consent labels, grounding, sly_data boundary, hosting headers, C13 prompt-injection/hidden-Unicode scan, and C14 multi-hop delegated partner reachability."),
+      h("p", { class: "fine" }, "15 checks (C01–C15) cover Open Agentic Web MVP profile 0.3, prompt injection, delegated partner reachability, and network integrity."),
       form,
       chips,
       compareBar,
+      meshButton,
       results,
     ));
     dialog.showModal();
@@ -227,7 +251,7 @@ export class AuditorPanel {
   }
 
   /**
-   * Render a side-by-side 13-check head-to-head comparison of two sites.
+   * Render a side-by-side comparison of two sites.
    */
   static renderCompare(repA, repB, labelA, labelB) {
     const byId = new Map(repB.checks.map(c => [c.id, c]));
@@ -249,8 +273,27 @@ export class AuditorPanel {
           h("span", { class: "form-no" }, labelB),
           h("div", {}, h("span", { class: "audit-score" }, `${repB.summary.score}`), " ", h("span", { class: `status ${repB.summary.status}` }, repB.summary.status)))),
       h("table", { class: "ledger audit-table" },
-        h("thead", {}, h("tr", {}, h("th", {}, "Check"), h("th", {}, "Rule (MVP 0.3 + C13/C14 Security)"), h("th", {}, labelA), h("th", {}, labelB))),
+        h("thead", {}, h("tr", {}, h("th", {}, "Check"), h("th", {}, "Rule (C01–C15)"), h("th", {}, labelA), h("th", {}, labelB))),
         h("tbody", {}, ...rows)));
+  }
+
+  static renderMesh(mesh) {
+    const marks = { reachable: "PASS", "cors-blocked": "WARN", unreachable: "FAIL" };
+    const rows = mesh.edges.map(edge => h("tr", {},
+      h("td", { class: "mono" }, edge.from,
+        h("span", { class: "audit-mesh-partner", title: edge.to }, `→ ${edge.toOrigin}`),
+        edge.name ? h("span", { class: "row-sub" }, edge.name) : null),
+      h("td", {}, h("span", { class: `status ${marks[edge.status]}`, title: edge.reason }, edge.status)),
+      h("td", {}, edge.peerPolicy),
+      h("td", {}, edge.reciprocity)));
+    return h("section", { id: "audit-mesh-view", class: "audit-mesh", "aria-labelledby": "audit-mesh-heading" },
+      h("div", { class: "audit-mesh-head" },
+        h("h3", { id: "audit-mesh-heading" }, "Directed Partner Mesh Matrix"),
+        h("span", { class: `status ${mesh.verdict}` }, mesh.verdict)),
+      h("p", { class: "fine" }, `${mesh.reachableCount}/${mesh.totalPeers} reachable · ${mesh.mutualCount} mutual`),
+      rows.length ? h("table", { class: "ledger compact audit-mesh-table" },
+        h("thead", {}, h("tr", {}, ...["Origin → Partner", "Status", "Policy", "Reciprocity"].map(label => h("th", { scope: "col" }, label)))),
+        h("tbody", {}, ...rows)) : h("p", { class: "empty" }, "No HTTPS partner origins probed."));
   }
 }
 

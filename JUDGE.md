@@ -1,4 +1,4 @@
-# PortDesk v2.5.0 & HarborQuote — 30-Second Judge Fast-Path
+# PortDesk v2.6.0 & HarborQuote — 30-Second Judge Fast-Path
 
 **Live Two-Origin HTTPS Demo (0 API key required for every proof below):**
 - **PortDesk (`github.io`):** https://keyrook-labs.github.io/portdesk/
@@ -13,7 +13,8 @@
 | **4** | Switch **Desk role** to **Compliance Approver** | Blind customs review renders strictly from public filing facts (`✓ Screen searched: 0 private values`), including a public **Downside Stress Envelope (+10% FX / +20% Freight)** and independent **Approve & Countersign Seal** / **Hold for Inspection** controls. |
 | **5** | Switch back to **Exporter Declarant** → adjust **FX & freight stress-test** → click **Copy Stress Memo** | Models live CIF duty/VAT cascade & destination-currency settlement, then runs `SlyGuard` before copying a clean boardroom memo (**0 private `sly_data` fields**). Click **Test Injection Guard** to see poisoned peer directives neutralized (`0 filing fields mutated`). |
 | **6** | Click **Verify HarborQuote via BeaconGrid (3rd Origin)** → **Approve** | Live 3-origin verification (`PortDesk` → `BeaconGrid` → `HarborQuote`) with dual-origin consent and ECDSA P-256 verification. |
-| **7** | Click **Spec Auditor** (top right) → **PortDesk vs HarborQuote** | Community tool **`oaw-audit 2.3.0`** audits both live origins across all **14 checks** (`C01–C12` MVP 0.3 conformance + **`C13` prompt-injection & hidden-Unicode surface scan** + **`C14` multi-hop delegated partner reachability**) — **100/100 PASS**. |
+| **7** | In the v2.6.0 build, open **Spec Auditor** → **PortDesk vs HarborQuote** | **`oaw-audit 2.4.0`** compares all **15 checks**, including **C15 Network Integrity & Directed Partner Mesh Hygiene**. **PortDesk vs SymbioMesh** runs the same comparison against SymbioMesh. |
+| **8** | Click **Verify Partner Mesh** | The directed matrix lists each probed HTTPS partner origin, manifest reachability, the published peer policy, and whether the partner declares a return origin. |
 
 In the **v2.3.0 build**, open **Seal** and click **Simulate 1-Byte Seal Tamper**. The card shows the original and changed byte, both failed Web Crypto checks and the privacy scan. **Restore Verified Seal** verifies the original. The drill runs from a draft in one click.
 

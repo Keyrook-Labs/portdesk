@@ -5,6 +5,7 @@
 //   node tools/oaw-audit/cli.mjs <site folder | site URL | network URL>
 //        [--json | --markdown | --badge | --badge-svg] [--audit-url URL] [--out FILE]
 //        [--strict] [--no-exec]
+//   node tools/oaw-audit/cli.mjs --mesh <site URL> [--json | --markdown] [--out FILE] [--strict]
 //
 // --badge prints a README snippet: the badge image, linked to a live re-audit of the site in
 // PortDesk. --badge-svg prints the badge itself. A folder has no address, so give its public
@@ -17,10 +18,10 @@
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { Auditor, UrlSource, toMarkdown } from "./auditor.mjs";
+import { Auditor, UrlSource, meshToMarkdown, toMarkdown } from "./auditor.mjs";
 import { auditTarget, badgeMarkdown, badgeSvg } from "./badge.mjs";
 
-const USAGE = "Usage: node tools/oaw-audit/cli.mjs <site folder | URL> [--json | --markdown | --badge | --badge-svg] [--audit-url URL] [--out FILE] [--strict] [--no-exec]";
+const USAGE = "Usage: node tools/oaw-audit/cli.mjs <site folder | URL> [--json | --markdown | --badge | --badge-svg] [--audit-url URL] [--out FILE] [--strict] [--no-exec]\n       node tools/oaw-audit/cli.mjs --mesh <site URL> [--json | --markdown] [--out FILE] [--strict]";
 
 /**
  * Reads a site folder from disk.
@@ -105,6 +106,7 @@ function parse(argv) {
     const arg = argv[i];
     if (arg === "--json") options.format = "json";
     else if (arg === "--markdown" || arg === "--md") options.format = "markdown";
+    else if (arg === "--mesh") options.mesh = true;
     else if (arg === "--badge") options.format = "badge";
     else if (arg === "--badge-svg") options.format = "badge-svg";
     else if (arg === "--audit-url") {
@@ -141,6 +143,17 @@ function toText(report) {
   }
   lines.push("", `Result: ${report.summary.status} · score ${report.summary.score}/100 · ${report.summary.pass} pass, ${report.summary.warn} warn, ${report.summary.fail} fail`);
   return lines.join("\n");
+}
+
+function meshToText(mesh) {
+  const lines = ["Directed Partner Mesh Matrix", `oaw-audit ${mesh.auditorVersion} · ${mesh.root.target}`, "",
+    "Origin A → Origin B | Status | Peer Policy | Reciprocity"];
+  for (const edge of mesh.edges) {
+    lines.push(`${edge.from} → ${edge.toOrigin} | ${edge.status} | ${edge.peerPolicy} | ${edge.reciprocity}`);
+  }
+  if (!mesh.edges.length) lines.push("No HTTPS partner origins probed.");
+  lines.push("", `Result: ${mesh.verdict} · ${mesh.reachableCount}/${mesh.totalPeers} reachable · ${mesh.mutualCount} mutual`);
+  return `${lines.join("\n")}\n`;
 }
 
 /**
@@ -180,6 +193,32 @@ export async function main(argv) {
   if (options.help || !options.target) {
     console.log(USAGE);
     return options.help ? 0 : 2;
+  }
+  if (options.mesh) {
+    if (options.format.startsWith("badge") || options.auditUrl) {
+      console.error("--mesh supports text, JSON and Markdown reports.");
+      return 2;
+    }
+    let mesh;
+    try {
+      mesh = await Auditor.auditMesh(options.target);
+    } catch (error) {
+      console.error(error.message);
+      return 2;
+    }
+    const writers = {
+      text: () => meshToText(mesh),
+      json: () => `${JSON.stringify(mesh, null, 2)}\n`,
+      markdown: () => meshToMarkdown(mesh),
+    };
+    const text = writers[options.format]();
+    if (options.out) {
+      await writeFile(options.out, text);
+      console.log(`Wrote ${options.out}: ${mesh.verdict} (${mesh.reachableCount}/${mesh.totalPeers} reachable)`);
+    } else {
+      process.stdout.write(text);
+    }
+    return mesh.verdict === "FAIL" || (options.strict && mesh.verdict === "WARN") ? 1 : 0;
   }
   let source;
   const auditOptions = {};

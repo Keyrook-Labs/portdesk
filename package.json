@@ -1,6 +1,6 @@
 {
   "name": "portdesk-harborquote",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "PortDesk export clearance desk and HarborQuote freight desk: two linked Open Agentic Websites, plus oaw-audit, a conformance and privacy-boundary auditor.",
   "license": "MIT",
   "private": true,

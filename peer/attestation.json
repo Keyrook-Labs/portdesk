@@ -15,7 +15,7 @@
     "http://127.0.0.1:8081/",
     "https://harborquote-peer.pages.dev/"
   ],
-  "issuedAt": "2026-12-28T16:57:43.922Z",
+  "issuedAt": "2026-12-30T03:31:42.560Z",
   "publicKeyJwk": {
     "crv": "P-256",
     "kty": "EC",
@@ -81,5 +81,5 @@
       "sha256": "4624e5beda739c7473d332161663582940d33435001d076b12a7d3aae89e93f1"
     }
   ],
-  "signature": "XR5MLGEfBvdNWiX5RI5D6qY3Il51mhilV9vxMjXKd-Y0reoWWbOl8QwkB6qI-JJAYrJ5ZPKNQPykj92k9iMxRQ"
+  "signature": "s5J1k7oOoieDAThYwnd0wEoxPiNJgMNjuXBV90SSjL4mIWjCF7jt3rqeOm6ZD5Pg7kaL853SNNbxjj3P_mdixA"
 }

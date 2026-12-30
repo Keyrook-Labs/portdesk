@@ -13,7 +13,14 @@
 // reasons.
 import { RUNTIME_FINGERPRINT } from "./runtime-fingerprint.mjs";
 
-export const AUDITOR_VERSION = "2.3.0";
+export const AUDITOR_VERSION = "2.4.0";
+export const AUDIT_CHECK_COUNT = 15;
+
+const LOCAL_TOOL = /^[A-Za-z0-9_.-]+$/;
+const WEB_URL = /^https?:\/\//i;
+const MAX_MESH_PEERS = 8;
+const list = value => Array.isArray(value) ? value : [];
+const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
 
 /**
  * Reads a site over HTTP(S). Works in Node and, for CORS-enabled sites, in a browser.
@@ -162,8 +169,53 @@ export class Auditor {
     return auditor.run();
   }
 
-  async json(rel) {
-    const text = await this.source.read(rel);
+  /**
+   * Audit a site and probe up to eight declared HTTPS peer origins in parallel.
+   *
+   * :param startUrl: The site folder, manifest or network URL.
+   * :param options: {fetch, maxPeers}.
+   * :return: A promise of the directed mesh report, with the root audit.
+   */
+  static async auditMesh(startUrl, options = {}) {
+    const start = Auditor.webUrl(startUrl instanceof URL ? startUrl.href : startUrl);
+    if (!start) throw new Error("A mesh audit needs an HTTPS or loopback HTTP URL.");
+    const fetchImpl = options.fetch || globalThis.fetch.bind(globalThis);
+    const fetchPublic = (url, init) => fetchImpl(url, { credentials: "omit", signal: AbortSignal.timeout(8000), ...init });
+    const source = await UrlSource.resolve(start.href, url => {
+      if (url.origin !== start.origin) throw new Error("The audit file is outside the starting origin.");
+      return fetchPublic(url);
+    });
+    const root = await Auditor.audit(source);
+    const { value: manifest } = await Auditor.readJson(source, "agent-manifest.json");
+    const { value: links } = await Auditor.readJson(source, "links.json");
+    const networkEntry = list(manifest?.networks)[0];
+    const network = networkEntry && typeof networkEntry.hocon === "string"
+      ? (await Auditor.readJson(source, networkEntry.hocon.replace(/^\.\//, ""))).value : null;
+    const { partners } = Auditor.tracePartners(network, networkEntry?.front_man ?? manifest?.front_man);
+    const origins = new Map();
+    for (const ref of [...Auditor.linkEntries(links).map(([, value]) => value), ...partners.map(hit => hit.url), ...list(manifest?.allowed_peers)]) {
+      const url = Auditor.webUrl(ref);
+      if (url?.protocol !== "https:" || url.origin === start.origin) continue;
+      // An explicit path takes precedence over an origin-only allowlist entry.
+      if (!origins.has(url.origin) || (origins.get(url.origin).pathname === "/" && url.pathname !== "/")) {
+        origins.set(url.origin, url);
+      }
+    }
+    const limit = Number.isInteger(options.maxPeers) ? Math.max(0, Math.min(MAX_MESH_PEERS, options.maxPeers)) : MAX_MESH_PEERS;
+    const edges = await Promise.all([...origins.values()].slice(0, limit).map(url => Auditor.probePartner(url, start.origin, fetchPublic)));
+    const reachableCount = edges.filter(edge => edge.status === "reachable").length;
+    const mutualCount = edges.filter(edge => edge.reciprocity === "mutual").length;
+    const verdict = root.summary.status === "FAIL" || edges.some(edge => edge.status === "unreachable") ? "FAIL"
+      : root.summary.status === "WARN" || edges.length < origins.size || mutualCount < edges.length ? "WARN" : "PASS";
+    return { auditorVersion: AUDITOR_VERSION, root, totalPeers: edges.length, reachableCount, mutualCount, edges, verdict };
+  }
+
+  json(rel) {
+    return Auditor.readJson(this.source, rel);
+  }
+
+  static async readJson(source, rel) {
+    const text = await source.read(rel);
     if (text === null) {
       return { missing: true, value: null };
     }
@@ -204,6 +256,7 @@ export class Auditor {
     await this.checkHosting();
     await this.checkPromptInjection();
     await this.checkDelegatedPartners();
+    await this.checkNetworkIntegrityAndMesh();
     const count = level => this.checks.filter(check => check.status === level).length;
     return {
       tool: "oaw-audit",
@@ -281,7 +334,7 @@ export class Auditor {
       f.push({ level: "fail", text: "No network is named, so there is nothing to load." });
       return this.record("C02", "Resolved .network.json", f);
     }
-    const rel = (net.hocon || "").replace(/^\.\//, "");
+    const rel = typeof net.hocon === "string" ? net.hocon.replace(/^\.\//, "") : "";
     const loaded = await this.json(rel);
     if (loaded.missing || !loaded.value) {
       f.push({ level: "fail", text: `${rel} is ${loaded.missing ? "missing or unreachable" : `not valid JSON (${loaded.error})`}.` });
@@ -289,7 +342,7 @@ export class Auditor {
     }
     const config = loaded.value;
     this.facts.network = config;
-    const agents = Array.isArray(config.tools) ? config.tools : [];
+    const agents = list(config.tools).filter(object);
     const byName = new Map(agents.map(agent => [agent.name, agent]));
     f.push({ level: "pass", text: `${rel} loads with ${agents.length} entries in tools.` });
     const front = byName.get(net.front_man);
@@ -583,11 +636,11 @@ export class Auditor {
       return this.record("C09", "Partner links and consent-card labels", f);
     }
     const labels = config.link_labels || {};
-    const allowed = new Set((m.allowed_peers || []).map(String));
+    const allowed = new Set(list(m.allowed_peers).map(String));
     const used = new Set();
     let partners = 0;
-    for (const agent of config.tools || []) {
-      for (const ref of agent.tools || []) {
+    for (const agent of list(config.tools).filter(object)) {
+      for (const ref of list(agent.tools)) {
         if (typeof ref !== "string" || !/^https?:\/\//i.test(ref)) {
           continue;
         }
@@ -878,33 +931,18 @@ export class Auditor {
       f.push({ level: "fail", text: "No network, manifest, or front agent to trace partner delegation." });
       return this.record("C14", "Delegated partner reachability & consent coverage", f);
     }
-    const agents = Array.isArray(config.tools) ? config.tools : [];
-    const byName = new Map(agents.map(a => [a.name, a]));
+    const agents = list(config.tools).filter(object);
     const labels = config.link_labels || {};
     const closed = m.peer_policy?.mode === "closed";
-    const allowed = new Set((m.allowed_peers || []).map(String));
-
-    // Cycle-guarded BFS from front_man (mirrors upstream PR #487 Turn C reachability).
-    const visited = new Set([front.name]);
-    const queue = [{ agent: front, path: [front.name] }];
-    const reachablePartners = [];
-    while (queue.length) {
-      const { agent, path } = queue.shift();
-      for (const ref of agent.tools || []) {
-        if (typeof ref === "string" && /^https?:\/\//i.test(ref)) {
-          reachablePartners.push({ url: ref, path: [...path, ref], depth: path.length });
-        } else if (typeof ref === "string" && byName.has(ref) && !visited.has(ref)) {
-          visited.add(ref);
-          queue.push({ agent: byName.get(ref), path: [...path, ref] });
-        }
-      }
-    }
+    const allowed = new Set(list(m.allowed_peers).map(String));
+    const { visited, partners } = Auditor.tracePartners(config, front.name);
+    const reachablePartners = partners.filter(hit => !hit.descriptor);
 
     // Check for orphaned partner references on agents unreachable from front_man.
     const orphaned = [];
     for (const agent of agents) {
       if (visited.has(agent.name)) continue;
-      for (const ref of agent.tools || []) {
+      for (const ref of list(agent.tools)) {
         if (typeof ref === "string" && /^https?:\/\//i.test(ref)) {
           orphaned.push({ agent: agent.name, url: ref });
         }
@@ -947,6 +985,186 @@ export class Auditor {
       f.push({ level: "info", text: `BFS from ${front.name} reached ${reachablePartners.length} partner(s) (${directCount} direct, ${delegatedCount} delegated, 0 orphaned).` });
     }
     this.record("C14", "Delegated partner reachability & consent coverage", f);
+  }
+
+  // C15 -------------------------------------------------------------------------------
+  async checkNetworkIntegrityAndMesh() {
+    const f = [];
+    const manifest = this.facts.manifest;
+    const network = this.facts.network;
+    const names = new Set();
+    const origins = new Set();
+    const fail = text => f.push({ level: "fail", text });
+    let toolCount = 0;
+    if (!Array.isArray(network?.tools)) fail("network.tools must be an array of declared agents.");
+    for (const [index, agent] of list(network?.tools).entries()) {
+      const name = agent?.name;
+      if (typeof name !== "string" || !name.trim()) {
+        fail(`network.tools[${index}] has no agent name.`);
+      } else if (names.has(name)) {
+        fail(`Duplicate agent name ${JSON.stringify(name)} in network.tools (PR #417).`);
+      } else {
+        names.add(name);
+      }
+      if (object(agent) && Object.hasOwn(agent, "tools") && !Array.isArray(agent.tools)) {
+        fail(`${name || `network.tools[${index}]`}.tools must be an array.`);
+      }
+      for (const [toolIndex, ref] of list(agent?.tools).entries()) {
+        toolCount += 1;
+        const url = Auditor.webUrl(object(ref) ? ref.url : ref);
+        const valid = (typeof ref === "string" && LOCAL_TOOL.test(ref) && !/\s/.test(ref))
+          || (url && !(url.protocol === "http:" && url.hostname === "[::1]"))
+          || (object(ref) && ref.type === "mcp" && !Object.hasOwn(ref, "url"));
+        if (!valid) {
+          fail(`${name || `network.tools[${index}]`}.tools[${toolIndex}] is an invalid tool reference (PR #421): ${JSON.stringify(ref)}.`);
+        } else if (url) {
+          origins.add(url.origin);
+        }
+      }
+    }
+    const nestedFront = list(manifest?.networks)[0]?.front_man;
+    const front = nestedFront ?? manifest?.front_man;
+    for (const name of new Set([front, ...(Object.hasOwn(manifest || {}, "front_man") ? [manifest.front_man] : [])])) {
+      if (!names.has(name)) fail(`manifest.front_man ${JSON.stringify(name) ?? "(missing)"} does not match a declared agent in network.tools (PR #419).`);
+    }
+
+    const links = await this.json("links.json");
+    if (!links.missing && (links.error || !Auditor.validLinks(links.value))) {
+      fail("links.json must be valid JSON with partner link bindings.");
+    }
+    if (Object.hasOwn(manifest || {}, "allowed_peers") && !Array.isArray(manifest.allowed_peers)) {
+      fail("manifest.allowed_peers must be an array of partner origins.");
+    }
+    const allowed = list(manifest?.allowed_peers).map((value, index) => [`manifest.allowed_peers[${index}]`, value]);
+    for (const [entries, byOrigin] of [[Auditor.linkEntries(links.value), false], [allowed, true]]) {
+      const seen = new Set();
+      for (const [location, value] of entries) {
+        const url = Auditor.webUrl(value);
+        if (!url) {
+          fail(`${location} has a malformed or disallowed partner URL: ${JSON.stringify(value)}.`);
+          continue;
+        }
+        const key = byOrigin ? url.origin : url.href;
+        if (seen.has(key)) fail(`${location} repeats partner ${key}.`);
+        seen.add(key);
+        origins.add(url.origin);
+      }
+    }
+    if (!f.length) {
+      f.push({ level: "pass", text: `${names.size} unique agent(s), front_man ${front} bound, ${toolCount} valid tool reference(s), ${origins.size} partner origin(s).` });
+    }
+    this.record("C15", "Network Integrity & Directed Partner Mesh Hygiene", f);
+  }
+
+  // Cycle-guarded BFS from front_man (upstream PR #487 Turn C reachability).
+  static tracePartners(network, front) {
+    const agents = list(network?.tools).filter(object);
+    const byName = new Map(agents.map(agent => [agent.name, agent]));
+    const visited = new Set();
+    const partners = [];
+    if (!front || !byName.has(front)) return { visited, partners };
+    visited.add(front);
+    const queue = [{ agent: byName.get(front), path: [front] }];
+    for (const { agent, path } of queue) {
+      for (const ref of list(agent.tools)) {
+        const descriptor = object(ref);
+        const url = descriptor ? ref.url : ref;
+        if (typeof url === "string" && WEB_URL.test(url)) {
+          partners.push({ url, path: [...path, url], depth: path.length, descriptor });
+        } else if (typeof ref === "string" && byName.has(ref) && !visited.has(ref)) {
+          visited.add(ref);
+          queue.push({ agent: byName.get(ref), path: [...path, ref] });
+        }
+      }
+    }
+    return { visited, partners };
+  }
+
+  static webUrl(value) {
+    if (typeof value !== "string" || !/^https?:\/\/[^/]/i.test(value) || /[\s\u0000-\u001f\u007f\\]|%(?![\da-f]{2})/i.test(value)) return null;
+    try {
+      const url = new URL(value);
+      if (url.username || url.password || (url.protocol === "http:" && !Auditor.LOOPBACK.includes(url.hostname))) return null;
+      return url;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  static validLinks(doc) {
+    return object(doc) && (!Object.hasOwn(doc, "networks") || (object(doc.networks) && Object.values(doc.networks).every(object)));
+  }
+
+  // links.json maps a network name to a map of slot names and their bound URLs.
+  static linkEntries(doc) {
+    return Object.entries(object(doc?.networks) ? doc.networks : {}).flatMap(([network, bindings]) =>
+      Object.entries(object(bindings) ? bindings : {}).map(([slot, value]) => [`links.json networks.${network}.${slot}`, value]));
+  }
+
+  static async probePartner(url, from, fetchImpl) {
+    const edge = { from, to: url.href, toOrigin: url.origin, status: "unreachable", peerPolicy: "unknown", reciprocity: "unknown", name: null, reason: "agent-manifest.json could not be fetched." };
+    const address = new URL(url.href);
+    address.search = "";
+    address.hash = "";
+    const folders = new Set();
+    if (!/\.(json|html)$/i.test(address.pathname)) {
+      folders.add(address.href.endsWith("/") ? address.href : `${address.href}/`);
+    }
+    folders.add(new URL("./", address).href);
+    folders.add(`${url.origin}/`);
+    let blocked = false;
+    for (const folder of folders) {
+      const endpoint = new URL("agent-manifest.json", folder);
+      let response;
+      try {
+        response = await fetchImpl(endpoint, { mode: "cors" });
+      } catch (error) {
+        if (/\bcors\b/i.test(error?.message)) {
+          blocked = true;
+        } else if (error instanceof TypeError && typeof window !== "undefined") {
+          // Per Fetch, browsers surface both CORS and network failures as TypeError.
+          // An opaque response confirms that the request worked without CORS access.
+          try {
+            const probe = await fetchImpl(endpoint, { mode: "no-cors" });
+            blocked = blocked || probe.type === "opaque";
+          } catch {
+            // This endpoint could not be reached in either mode.
+          }
+        }
+        continue;
+      }
+      if (response.type === "opaque") {
+        blocked = true;
+        continue;
+      }
+      if (!response.ok) {
+        edge.reason = `agent-manifest.json returned HTTP ${response.status}.`;
+        continue;
+      }
+      let manifest;
+      try {
+        manifest = JSON.parse(await response.text());
+        if (!object(manifest)) throw new Error("Expected an object.");
+      } catch {
+        edge.reason = "agent-manifest.json did not return a JSON object.";
+        continue;
+      }
+      let links;
+      try {
+        const linked = await fetchImpl(new URL("links.json", folder), { mode: "cors" });
+        if (linked.ok) links = JSON.parse(await linked.text());
+      } catch {
+        // links.json is optional. An explicit return origin in the manifest still counts.
+      }
+      const mode = (manifest.peer_policy || manifest.web_policy)?.mode;
+      const declarations = [...list(manifest.allowed_peers), ...Auditor.linkEntries(links).map(([, value]) => value)];
+      const mutual = declarations.some(value => Auditor.webUrl(value)?.origin === from);
+      const name = [manifest.brand, list(manifest.networks)[0]?.name].find(value => typeof value === "string" && value.trim());
+      return { ...edge, status: "reachable", peerPolicy: mode === "open" || mode === "closed" ? mode : "unknown",
+        reciprocity: mutual ? "mutual" : "one-way", name: name || null,
+        reason: mutual ? "The partner declares a return link or origin." : "No return link or origin was found in the partner’s public declarations." };
+    }
+    return blocked ? { ...edge, status: "cors-blocked", reason: "The browser cannot read the partner manifest because of CORS." } : edge;
   }
 
   /**
@@ -1131,6 +1349,29 @@ export function toMarkdown(report) {
     const notes = check.findings.filter(item => item.level !== "pass").map(item => `${item.level === "info" ? "NOTE" : item.level.toUpperCase()}: ${item.text}`);
     const shown = notes.length ? notes : [check.findings.find(item => item.level === "pass")?.text || ""];
     lines.push(`| ${check.id} ${check.title} | ${check.status} | ${shown.join("<br>").replace(/\|/g, "\\|")} |`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+/**
+ * Render the directed origin pairs and their public declarations as Markdown.
+ */
+export function meshToMarkdown(mesh) {
+  const { root, auditorVersion, totalPeers, reachableCount, mutualCount, edges, verdict } = mesh;
+  const cell = value => String(value).replace(/[\r\n]+/g, " ").replace(/&/g, "&amp;").replace(/[<>]/g, char => char === "<" ? "&lt;" : "&gt;").replace(/[\\|`*_~[\]]/g, "\\$&");
+  const lines = [
+    "# Directed Partner Mesh Matrix",
+    "",
+    `- Root: ${cell(root.target)} · oaw-audit ${auditorVersion}`,
+    `- Result: **${verdict}** · ${reachableCount}/${totalPeers} reachable · ${mutualCount} mutual`,
+  ];
+  if (!edges.length) {
+    lines.push("", "No HTTPS partner origins probed.");
+  } else {
+    lines.push("", "| Origin A → Origin B | Status | Peer Policy | Reciprocity |", "| --- | --- | --- | --- |");
+    for (const edge of edges) {
+      lines.push(`| ${cell(edge.from)} → ${cell(edge.toOrigin)} | ${cell(edge.status)} | ${cell(edge.peerPolicy)} | ${cell(edge.reciprocity)} |`);
+    }
   }
   return `${lines.join("\n")}\n`;
 }
