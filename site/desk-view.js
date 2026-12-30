@@ -261,13 +261,13 @@ export class DeskView {
       button.querySelector(".journey-ref").textContent = step.ref;
     }
     const next = journey.steps.find(step => step.id === journey.next);
-    const lead = next.done ? "All four steps done." : `Next step · ${next.number}. ${next.title}:`;
+    const lead = next.done ? "Ready:" : `Next · ${next.number}. ${next.title}`;
     const cue = $("journey-cue");
     // Rewrite only on a change, so screen readers hear each next step once.
     if (cue.dataset.text !== `${lead} ${next.hint}`) {
       cue.dataset.text = `${lead} ${next.hint}`;
-      cue.replaceChildren(h("strong", {}, lead), ` ${next.hint} `,
-        h("button", { type: "button", class: "link-button", onclick: () => DeskView.goToStep(next.id) }, "Show me →"));
+      cue.replaceChildren(h("strong", {}, lead), ` — ${next.hint} `,
+        h("button", { type: "button", class: "link-button", onclick: () => DeskView.goToStep(next.id) }, "Jump →"));
     }
   }
 
@@ -532,9 +532,74 @@ export class DeskView {
       total.replaceChildren("needs a freight quote");
     }
     total.classList.toggle("pending", !state.freightQuote);
-    $("duty-note").textContent = `${state.valuationBasis === "CIF" ? "Duty is assessed on the CIF value: goods plus freight and insurance, spread by line value." : "US duty is assessed on the FOB transaction value; MPF and HMF are on the same value."} Goods value ${computed.goodsValue}.`;
+    $("duty-note").textContent = `${state.valuationBasis === "CIF" ? "CIF duty basis (goods + freight + ins.)" : "FOB duty basis (+ US MPF/HMF)"} · Goods ${computed.goodsValue}`;
+    DeskView.renderCostVisual(state, computed, currency);
     DeskView.renderFx(state, computed);
     DeskView.renderDecision(state);
+  }
+
+  /**
+   * Visual landed-cost KPI strip + proportional stacked composition SVG at the top of Schedule D.
+   * Built strictly with h()/s() DOM helpers (Trusted Types safe, zero innerHTML).
+   */
+  static renderCostVisual(state, computed, currency) {
+    const box = $("cost-visual");
+    if (!box) return;
+    const freightCents = (computed.mainFreightCents || 0) + (computed.insuranceCents || 0);
+    const taxCents = (computed.dutiesCents || 0) + (computed.feesCents || 0) + (computed.importVatCents || 0);
+    const fta = CustomsEngine.ftaSavings(DeskView.desk.filing);
+    const segments = [
+      { id: "goods", label: "Goods", cents: computed.goodsValueCents || 0, color: "#141C24" },
+      { id: "freight", label: "Freight & ins.", cents: freightCents, color: "#0D7366" },
+      { id: "duty", label: "Duty & fees", cents: (computed.dutiesCents || 0) + (computed.feesCents || 0), color: "#A0601A" },
+      { id: "vat", label: "Import VAT", cents: computed.importVatCents || 0, color: "#B4322A" },
+    ];
+    const totalCents = segments.reduce((sum, seg) => sum + Math.max(0, seg.cents), 0);
+    const W = 600;
+    const H = 18;
+    let cursor = 0;
+    const rects = [];
+    if (totalCents > 0) {
+      for (const seg of segments) {
+        if (seg.cents <= 0) continue;
+        const width = Math.max(4, (seg.cents / totalCents) * W);
+        const clamped = Math.min(width, W - cursor);
+        if (clamped > 0) {
+          rects.push(s("rect", { x: cursor.toFixed(1), y: 0, width: clamped.toFixed(1), height: H, fill: seg.color, rx: cursor === 0 ? 3 : 0 }));
+          cursor += clamped;
+        }
+      }
+    }
+    const barSvg = s("svg", { class: "cost-bar-svg", viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img", "aria-label": "Proportional landed cost stacked bar" },
+      s("rect", { x: 0, y: 0, width: W, height: H, rx: 3, fill: "#E7DFCE" }),
+      ...rects);
+    const kpi = (label, value, sub, tone = "") => h("div", { class: `cost-kpi${tone ? ` ${tone}` : ""}` },
+      h("span", { class: "cost-kpi-label" }, label),
+      h("strong", { class: "cost-kpi-val mono" }, value),
+      h("span", { class: "cost-kpi-sub" }, sub));
+    const exporterText = state.freightQuote ? computed.totalPayable : "Needs quote";
+    const exporterSub = state.freightQuote && currency !== "USD"
+      ? FxRates.money(computed.totalPayableCents, currency)
+      : state.freightQuote ? `${state.incoterm} payable` : "Attach HarborQuote";
+    const ftaVal = fta.applies ? fta.dutySavings : "MFN";
+    const ftaSub = fta.applies ? `${fta.agreement} ${fta.claimed ? "saved" : "available"}` : "No bilateral FTA";
+    box.replaceChildren(
+      h("div", { class: "cost-kpis" },
+        kpi("Goods", computed.goodsValue, `${computed.lines.length} SKU${computed.lines.length === 1 ? "" : "s"}`),
+        kpi("Freight & Ins.", state.freightQuote ? CustomsEngine.usd(freightCents) : "Pending", state.freightQuote ? DeskView.currentMode(state) : "Request HarborQuote", state.freightQuote ? "teal" : ""),
+        kpi("Duty + VAT", CustomsEngine.usd(taxCents), currency === "USD" ? "USD settlement" : FxRates.money(taxCents, currency), "ochre"),
+        kpi(`Exporter (${state.incoterm})`, exporterText, exporterSub, state.freightQuote ? "ink" : ""),
+        kpi("FTA Cushion", ftaVal, ftaSub, fta.applies && fta.claimed ? "emerald" : ""),
+      ),
+      h("div", { class: "cost-bar-wrap" }, barSvg),
+      h("div", { class: "cost-legend" },
+        ...segments.map(seg => {
+          const pct = totalCents > 0 ? Math.round((seg.cents / totalCents) * 100) : 0;
+          return h("span", { class: "cost-leg-item" },
+            h("i", { class: "cost-dot", style: `background:${seg.color}` }),
+            `${seg.label} `,
+            h("strong", { class: "mono" }, `${pct}%`));
+        })));
   }
 
   /**
@@ -759,7 +824,7 @@ export class DeskView {
     if (request.ok) {
       const bytes = new TextEncoder().encode(JSON.stringify(request.args)).length;
       $("fw-shared").replaceChildren(...Object.entries(request.args).flatMap(([key, value]) => [h("dt", {}, key), h("dd", {}, String(value))]));
-      $("fw-shared-foot").textContent = `${Object.keys(request.args).length} fields, ${bytes} bytes of JSON. ${state.freightQuote?.provenance.status === "bridge-verified" ? "Sent to HarborQuote at your request." : "Sent only when you ask for a quote."} The Cross-Origin Wire, once you approve its consent card, also sends the container type and HS codes.`;
+      $("fw-shared-foot").textContent = `${Object.keys(request.args).length} fields · ${bytes} B JSON · ${state.freightQuote?.provenance.status === "bridge-verified" ? "Sent on your request" : "Sent only on request"}`;
     } else {
       $("fw-shared").replaceChildren();
       $("fw-shared-foot").textContent = request.reason;

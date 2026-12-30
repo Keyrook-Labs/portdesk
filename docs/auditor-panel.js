@@ -7,7 +7,7 @@
 // does so again and a README badge.
 import { AUDIT_CHECK_COUNT, Auditor, UrlSource, meshToMarkdown, meshToSvg, toMarkdown, toSarif } from "./vendor/oaw-audit/auditor.mjs";
 import { PORTDESK_URL, auditPermalink, auditTarget, badgeFile, badgeMarkdown, badgeSvg } from "./vendor/oaw-audit/badge.mjs";
-import { DeskView, h } from "./desk-view.js";
+import { DeskView, h, s } from "./desk-view.js";
 
 /**
  * The drawer.
@@ -75,19 +75,19 @@ export class AuditorPanel {
       ...AuditorPanel.sites(here).map(site => h("button", { type: "button", class: "audit-chip", "data-url": site.url, title: site.url, "aria-pressed": "false", "aria-label": `${site.name} (${site.where})`, onclick: () => run(site.url) },
         site.name, h("span", { class: "audit-chip-host" }, site.where))));
     const compareBar = h("div", { class: "audit-chips audit-compare-bar", role: "group", "aria-label": "Compare two sites" },
-      h("span", { class: "audit-chips-label" }, "Head-to-head compare (C01–C17)"),
+      h("span", { class: "audit-chips-label" }, "Compare C01–C17"),
       h("button", { type: "button", class: "audit-chip", id: "compare-hq", onclick: () => runCompare(here, "https://harborquote-peer.pages.dev/", "PortDesk", "HarborQuote") },
-        "PortDesk vs HarborQuote", h("span", { class: "audit-chip-host" }, "2-origin pair")),
+        "vs HarborQuote", h("span", { class: "audit-chip-host" }, "2-origin pair")),
       h("button", { type: "button", class: "audit-chip", id: "compare-bg", onclick: () => runCompare(here, "https://keyrook-labs.github.io/beacongrid/", "PortDesk", "BeaconGrid") },
-        "PortDesk vs BeaconGrid", h("span", { class: "audit-chip-host" }, "trust registry")),
+        "vs BeaconGrid", h("span", { class: "audit-chip-host" }, "trust registry")),
       h("button", { type: "button", class: "audit-chip", id: "compare-fc", onclick: () => runCompare(here, "https://fieldcraft-optical.pages.dev/", "PortDesk", "Fieldcraft") },
-        "PortDesk vs Fieldcraft", h("span", { class: "audit-chip-host" }, "agentify-dom")),
+        "vs Fieldcraft", h("span", { class: "audit-chip-host" }, "agentify-dom")),
       h("button", { type: "button", class: "audit-chip", id: "compare-lg", onclick: () => runCompare(here, "https://landedgate.pages.dev/", "PortDesk", "LandedGate") },
-        "PortDesk vs LandedGate", h("span", { class: "audit-chip-host" }, "export peer")),
+        "vs LandedGate", h("span", { class: "audit-chip-host" }, "export peer")),
       h("button", { type: "button", class: "audit-chip", id: "compare-r7", onclick: () => runCompare(here, "https://r7ai.xyz/agentic/", "PortDesk", "R7 Trust Mesh") },
-        "PortDesk vs R7 Mesh", h("span", { class: "audit-chip-host" }, "trust mesh")),
+        "vs R7 Mesh", h("span", { class: "audit-chip-host" }, "trust mesh")),
       h("button", { type: "button", class: "audit-chip", id: "compare-sm", onclick: () => runCompare(here, "https://symbiomesh-plant.vercel.app/", "PortDesk", "SymbioMesh") },
-        "PortDesk vs SymbioMesh", h("span", { class: "audit-chip-host" }, "partner mesh")));
+        "vs SymbioMesh", h("span", { class: "audit-chip-host" }, "partner mesh")));
     const meshButton = h("button", { id: "audit-mesh-btn", type: "button", class: "button-outline small", onclick: async () => {
       const currentUrl = auditTarget(input.value);
       const ticket = ++AuditorPanel.runs;
@@ -110,9 +110,10 @@ export class AuditorPanel {
     } }, "Verify Partner Mesh");
     dialog.replaceChildren(h("div", { class: "drawer-inner" },
       h("header", { class: "drawer-head" },
-        h("div", {}, h("p", { class: "form-no" }, "oaw-audit 2.6 · community tool"), h("h2", { id: "auditor-heading" }, "Spec Auditor")),
+        h("div", {}, h("p", { class: "form-no" }, "oaw-audit 2.6 · C01–C17"), h("h2", { id: "auditor-heading" }, "Spec Auditor")),
         h("button", { type: "button", class: "button-outline small", onclick: () => dialog.close() }, "Close")),
-      h("p", { class: "fine" }, "17 checks (C01–C17) cover Open Agentic Web MVP profile 0.3, prompt injection, delegated partner reachability, network integrity, ECDSA P-256 publisher attestation, and client-direct BYOK key hygiene."),
+      h("div", { class: "auditor-pills" },
+        ...["MVP 0.3", "Injection", "Mesh Reachability", "ECDSA P-256", "BYOK Direct"].map(tag => h("span", { class: "auditor-pill" }, tag))),
       form,
       chips,
       compareBar,
@@ -186,20 +187,33 @@ export class AuditorPanel {
     const link = h("textarea", { id: "audit-link", readonly: true, rows: "2", spellcheck: "false" }, share.link || "");
     const markdown = h("textarea", { id: "audit-badge-md", readonly: true, rows: "3", spellcheck: "false" }, share.markdown);
     const note = h("p", { class: "audit-share-note", role: "status" }, !share.link
-      ? "No audit link: only https:// addresses, or http:// on this machine, can be linked."
-      : share.local ? "This address is on your machine, so the link works only here." : "The link runs this audit again, live.");
+      ? "Local/non-HTTPS target: permalink unavailable."
+      : share.local ? "Localhost permalink (this machine only)." : "Live audit permalink ready.");
     const button = (id, label, onclick, disabled = false) => h("button", { type: "button", class: "button-outline small", id, disabled, onclick }, label);
     return h("section", { class: "audit-share", "aria-label": "Share this audit" },
       h("div", { class: "audit-share-head" },
         h("img", { class: "audit-badge", src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(share.svg)}`, alt: `oaw-audit ${report.summary.score}/100 ${report.summary.status}` }),
-        h("span", { class: "form-no" }, "Compliance badge")),
-      h("label", { for: "audit-link" }, "Audit link"), link,
-      h("label", { for: "audit-badge-md" }, "README badge"), markdown,
-      h("div", { class: "audit-share-actions" },
-        button("copy-audit-link", "Copy Audit Link", () => AuditorPanel.copy(link, "audit link", note), !share.link),
-        button("copy-badge-md", "Copy Badge (.md)", () => AuditorPanel.copy(markdown, "badge Markdown", note)),
-        button("download-badge-svg", "Download Badge (.svg)", () => DeskView.download(share.file, share.svg, "image/svg+xml"))),
+        h("div", { class: "audit-share-actions" },
+          button("copy-audit-link", "Link", () => AuditorPanel.copy(link, "audit link", note), !share.link),
+          button("copy-badge-md", "Badge .md", () => AuditorPanel.copy(markdown, "badge Markdown", note)),
+          button("download-badge-svg", "SVG", () => DeskView.download(share.file, share.svg, "image/svg+xml")))),
+      h("details", { class: "audit-share-raw" },
+        h("summary", {}, "Inspect permalink & Markdown snippet"),
+        h("label", { for: "audit-link" }, "Audit link"), link,
+        h("label", { for: "audit-badge-md" }, "README badge"), markdown),
       note);
+  }
+
+  /** Crisp SVG progress ring for compliance scores. */
+  static scoreRing(score, status, size = 54) {
+    const clamped = Math.max(0, Math.min(100, Number(score) || 0));
+    const r = 21;
+    const c = 2 * Math.PI * r;
+    const tone = status === "PASS" ? "#0B7048" : status === "WARN" ? "#A0601A" : "#B4322A";
+    return s("svg", { class: "audit-ring", viewBox: "0 0 54 54", width: size, height: size, role: "img", "aria-label": `${clamped} of 100 ${status}` },
+      s("circle", { cx: 27, cy: 27, r, fill: "none", stroke: "#E2DAC7", "stroke-width": 4.5 }),
+      s("circle", { cx: 27, cy: 27, r, fill: "none", stroke: tone, "stroke-width": 4.5, "stroke-linecap": "round", "stroke-dasharray": `${((c * clamped) / 100).toFixed(1)} ${c.toFixed(1)}`, transform: "rotate(-90 27 27)" }),
+      s("text", { x: 27, y: 31.5, "text-anchor": "middle", fill: tone, "font-family": "var(--mono)", "font-size": 14, "font-weight": 700 }, String(clamped)));
   }
 
   /**
@@ -240,11 +254,16 @@ export class AuditorPanel {
     };
     return h("div", {},
       h("div", { class: "audit-summary" },
-        h("span", { class: "audit-score" }, `${report.summary.score}`),
-        h("span", { class: `status ${report.summary.status}` }, report.summary.status),
-        h("span", { class: "fine" }, `${report.network || "?"} · ${report.summary.pass} pass · ${report.summary.warn} warn · ${report.summary.fail} fail`),
-        h("button", { type: "button", class: "button-outline small", onclick: download }, "Download Markdown"),
-        h("button", { type: "button", class: "button-outline small", id: "download-sarif", onclick: () => DeskView.download(`oaw-audit-${report.network || "site"}.sarif.json`, toSarif(report), "application/sarif+json") }, "Download SARIF")),
+        AuditorPanel.scoreRing(report.summary.score, report.summary.status),
+        h("div", { class: "audit-summary-meta" },
+          h("div", { class: "audit-summary-top" },
+            h("span", { class: "audit-score visually-hidden" }, `${report.summary.score}`),
+            h("span", { class: `status ${report.summary.status}` }, report.summary.status),
+            h("span", { class: "mono" }, report.network || "?")),
+          h("span", { class: "fine" }, `${report.summary.pass} pass · ${report.summary.warn} warn · ${report.summary.fail} fail`)),
+        h("div", { class: "audit-summary-actions" },
+          h("button", { type: "button", class: "button-outline small", onclick: download }, "Markdown"),
+          h("button", { type: "button", class: "button-outline small", id: "download-sarif", onclick: () => DeskView.download(`oaw-audit-${report.network || "site"}.sarif.json`, toSarif(report), "application/sarif+json") }, "SARIF"))),
       AuditorPanel.shareCard(report),
       h("table", { class: "ledger audit-table" },
         h("thead", {}, h("tr", {}, h("th", {}, "Check"), h("th", {}, "What it checks"), h("th", {}, "Status"))),
@@ -266,13 +285,13 @@ export class AuditorPanel {
     });
     return h("div", { id: "audit-compare-view" },
       h("div", { class: "audit-summary audit-compare-summary" },
-        h("div", {},
-          h("span", { class: "form-no" }, labelA),
-          h("div", {}, h("span", { class: "audit-score" }, `${repA.summary.score}`), " ", h("span", { class: `status ${repA.summary.status}` }, repA.summary.status))),
-        h("span", { class: "fine" }, "vs"),
-        h("div", {},
-          h("span", { class: "form-no" }, labelB),
-          h("div", {}, h("span", { class: "audit-score" }, `${repB.summary.score}`), " ", h("span", { class: `status ${repB.summary.status}` }, repB.summary.status)))),
+        h("div", { class: "audit-compare-side" },
+          AuditorPanel.scoreRing(repA.summary.score, repA.summary.status, 48),
+          h("div", {}, h("span", { class: "form-no" }, labelA), h("div", {}, h("span", { class: `status ${repA.summary.status}` }, repA.summary.status)))),
+        h("span", { class: "fine mono" }, "VS"),
+        h("div", { class: "audit-compare-side" },
+          AuditorPanel.scoreRing(repB.summary.score, repB.summary.status, 48),
+          h("div", {}, h("span", { class: "form-no" }, labelB), h("div", {}, h("span", { class: `status ${repB.summary.status}` }, repB.summary.status))))),
       h("table", { class: "ledger audit-table" },
         h("thead", {}, h("tr", {}, h("th", {}, "Check"), h("th", {}, "Rule (C01–C17)"), h("th", {}, labelA), h("th", {}, labelB))),
         h("tbody", {}, ...rows)));

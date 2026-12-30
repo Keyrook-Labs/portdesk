@@ -54,23 +54,39 @@
     </nav>
     <section id="approver" class="approver sheet" aria-labelledby="approver-heading" hidden></section>
     <aside class="replay-strip" aria-label="Recorded replay" data-view="exporter">
-      <p><strong>No API key at hand?</strong> The recorded replay runs no model: it plays back the assistant's tool calls on this page's real operations and HarborQuote's real action bridge. You answer the consent card and the seal dialog; a labelled demo operator sign-off ticks the documents. Zero-key live checks, each with its own consent card: <a href="#wire">Cross-Origin Wire</a>. Live BYOK Neuro SAN agent delegation, with a visitor consent card: <a href="#assistant">Ask PortDesk</a>.</p>
-      <button type="button" id="replay-start-top" class="button-outline">Run the recorded replay</button>
+      <div class="replay-strip-main">
+        <span class="strip-badge"><svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 1.8l7.5 4.2-7.5 4.2z" fill="currentColor"/></svg>Zero-Key Demo</span>
+        <span class="strip-flow">
+          <span>Deterministic Replay</span>
+          <span class="strip-sep" aria-hidden="true">·</span>
+          <a href="#wire">Live Cross-Origin Wire</a>
+          <span class="strip-sep" aria-hidden="true">·</span>
+          <a href="#assistant">BYOK Neuro SAN Agent</a>
+        </span>
+        <details class="strip-help">
+          <summary title="How the zero-key replay works">How it works</summary>
+          <p>Runs no model: plays back recorded tool calls on this page's real operations and HarborQuote's real action bridge, with live consent cards and a labelled demo operator document sign-off.</p>
+        </details>
+      </div>
+      <button type="button" id="replay-start-top" class="button-outline small">Run Replay</button>
     </aside>
     <section id="wire" class="wire sheet" aria-labelledby="wire-heading" data-view="exporter">
       <header class="wire-head">
         <div class="wire-title">
-          <p class="form-no">Form PD-W · Wire log between two origins</p>
+          <p class="form-no">Form PD-W · 2-Origin Wire</p>
           <h2 id="wire-heading">Cross-Origin Wire</h2>
         </div>
-        <p class="wire-consent">Both live checks ask you first; the guard drills keep private values here. <strong id="wire-peer">HarborQuote</strong> gets only corridor, mode, cargo class, container, weight, volume and HS codes. Prices, tax ID and margin stay here.</p>
+        <div class="wire-consent wire-pill-bar" title="Live checks ask consent first. HarborQuote receives only corridor, mode, cargo class, container, weight, volume and HS codes; prices, tax ID and margin stay in sly_data.">
+          <span class="wire-pill peer"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 8h10M9 4.5L12.5 8 9 11.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><strong id="wire-peer">HarborQuote</strong> <span>6 cargo fields</span></span>
+          <span class="wire-pill vault"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><strong>0</strong> <span>private sly_data</span></span>
+        </div>
         <button type="button" id="wire-toggle" class="button-outline small" aria-expanded="false" aria-controls="wire-body">Show</button>
         <div class="wire-actions">
-          <button type="button" id="wire-run" class="button-ink">Run Live 2-Origin Handshake</button>
-          <button type="button" id="wire-beacon" class="button-outline">Verify HarborQuote via BeaconGrid (3rd Origin)</button>
+          <button type="button" id="wire-run" class="button-ink small">2-Origin Handshake</button>
+          <button type="button" id="wire-beacon" class="button-outline small">3-Origin Verify (BeaconGrid)</button>
           <span class="wire-drills">
-            <button type="button" id="wire-guard" class="button-guard">Test Leak Guard</button>
-            <button type="button" id="wire-inject" class="button-guard">Test Injection Guard</button>
+            <button type="button" id="wire-guard" class="button-guard small">Leak Guard</button>
+            <button type="button" id="wire-inject" class="button-guard small">Injection Guard</button>
           </span>
         </div>
       </header>
@@ -122,6 +138,7 @@
             <h2 id="duties-heading">Duties &amp; landed cost</h2>
             <p class="fx-line" id="fx-line" role="status"></p>
           </header>
+          <div id="cost-visual" class="cost-visual" aria-label="Landed cost breakdown"></div>
           <table class="ledger" id="duty-table">
             <caption class="visually-hidden">Duty by line</caption>
             <thead><tr><th scope="col">Line</th><th scope="col">HS</th><th scope="col">Rate</th><th scope="col" class="num">Customs value</th><th scope="col" class="num">Duty</th><th scope="col" class="num">Import VAT</th></tr></thead>
@@ -209,7 +226,7 @@
 
         <section id="documents" class="card" aria-labelledby="documents-heading">
           <header class="card-head"><h2 id="documents-heading">Documents</h2><span class="via" id="documents-count"></span></header>
-          <p class="fine">Only you can mark a document as on file. The assistant cannot.</p>
+          <p class="fine">Manual sign-off only · AI cannot check off files.</p>
           <ul id="document-list" class="checklist"></ul>
         </section>
 
@@ -255,9 +272,8 @@
       </header>
       <div class="assistant-layout">
         <div class="assistant-main">
-          <p>Ask about HS codes, duty rates and documents, change the manifest, get a HarborQuote freight quote, and seal the filing. Bring a Mozilla Otari, OpenRouter, OpenAI or Anthropic key in the settings below.</p>
-          <p class="assistant-note">Your messages and this page's public filing data go to the LLM provider you choose in the settings below. Private costs, margin and tax ID never do. You confirm the seal, and every contact with HarborQuote, before it happens.</p>
-          <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+          <p class="assistant-note">Client-direct BYOK (Otari · OpenRouter · OpenAI · Anthropic). Private costs, margin &amp; tax ID stay in <code>sly_data</code>; seal &amp; HarborQuote calls require confirmation.</p>
+          <p id="assistant-status" role="status">Connecting the assistant… You can use the desk directly at any time.</p>
           <div id="agent-app">
             <div data-ns-slot="header"></div>
             <div class="assistant-panels">
@@ -268,10 +284,10 @@
           </div>
         </div>
         <aside class="replay card" id="replay" aria-labelledby="replay-heading">
-          <header class="card-head"><h2 id="replay-heading">Recorded replay</h2><span class="via mono">deterministic sandbox</span></header>
-          <p class="fine">Plays back the tool calls of a recorded PortDesk session. No model runs; each call is executed live through the runtime's action registry and HarborQuote's bridge, and the documents get a labelled demo operator sign-off. For live agent delegation, ask the assistant beside this on your own key.</p>
+          <header class="card-head"><h2 id="replay-heading">Recorded replay</h2><span class="via mono">0-key sandbox</span></header>
+          <p class="fine">Executes live page actions + HarborQuote bridge with zero model calls.</p>
           <ol id="replay-steps" class="replay-steps"></ol>
-          <button type="button" id="replay-start" class="button-ink">Run the recorded replay</button>
+          <button type="button" id="replay-start" class="button-ink">Run Replay</button>
         </aside>
       </div>
     </section>

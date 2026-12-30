@@ -25,10 +25,10 @@ const STATUS = { ok: ["200 OK", "ok"], refused: ["Refused", "warn"], failed: ["B
 
 // The wire's buttons: their labels and what they say while working.
 const BUTTONS = {
-  "wire-run": ["Run Live 2-Origin Handshake", "Calling HarborQuote…", "Calling HarborQuote across origins…"],
-  "wire-beacon": ["Verify HarborQuote via BeaconGrid (3rd Origin)", "Verifying across 3 sites…", "Asking HarborQuote and BeaconGrid…"],
-  "wire-guard": ["Test Leak Guard", "Testing the guard…", "Attaching private values to a quote and sending it through sly-guard…"],
-  "wire-inject": ["Test Injection Guard", "Testing the guard…", "Screening a poisoned partner reply…"],
+  "wire-run": ["2-Origin Handshake", "Calling HarborQuote…", "Calling HarborQuote across origins…"],
+  "wire-beacon": ["3-Origin Verify (BeaconGrid)", "Verifying across 3 sites…", "Asking HarborQuote and BeaconGrid…"],
+  "wire-guard": ["Leak Guard", "Testing guard…", "Testing sly-guard boundary…"],
+  "wire-inject": ["Injection Guard", "Testing guard…", "Screening poisoned partner reply…"],
 };
 
 /**
