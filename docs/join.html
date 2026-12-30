@@ -32,6 +32,12 @@
       .join-verdict[data-tier="ready"] { border-color: #15803d; background: #f0fdf4; }
       .join-verdict[data-tier="partial"] { border-color: #b45309; background: #fffbeb; }
       .join-verdict[data-tier="blocked"] { border-color: #b91c1c; background: #fef2f2; }
+      .join-verdict-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+      .join-heat { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0 0 8px; }
+      .join-heat-cell { display: grid; place-items: center; padding: 4px 2px; border-radius: 3px; font: 700 10px/1 var(--mono); color: #fff; text-align: center; }
+      .join-heat-cell.pass { background: #15803d; }
+      .join-heat-cell.warn { background: #b45309; }
+      .join-heat-cell.fail { background: #b91c1c; }
       .join-badge { font: 700 10.5px/1 var(--mono); padding: 3px 7px; border-radius: 3px; letter-spacing: .05em; text-transform: uppercase; border: 1px solid currentColor; white-space: nowrap; }
       .join-badge.pass { color: #15803d; background: #dcfce7; }
       .join-badge.warn { color: #b45309; background: #fef3c7; }

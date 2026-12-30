@@ -98,16 +98,50 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+export function buildReadinessReport(url, verdict) {
+  return {
+    schema: "portdesk.peer-readiness/v1",
+    generatedAt: new Date().toISOString(),
+    targetUrl: String(url || ""),
+    tier: verdict.tier,
+    headline: verdict.headline,
+    oawAudit: { score: verdict.oawScore, status: verdict.oawStatus },
+    missingRequired: verdict.missingRequired,
+    optionalFound: verdict.optionalFound,
+    checks: verdict.checks,
+  };
+}
+
 function renderResult(url, verdict) {
   const wrap = el("div");
   const badgeClass = verdict.tier === "ready" ? "pass" : verdict.tier === "partial" ? "warn" : "fail";
+  const exportJson = () => {
+    const payload = JSON.stringify(buildReadinessReport(url, verdict), null, 2) + "\n";
+    const blob = new Blob([payload], { type: "application/json" });
+    const href = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = "portdesk-peer-readiness.json";
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  };
   wrap.append(
     el("div", { class: "join-verdict", "data-tier": verdict.tier },
       el("div", {},
         el("strong", {}, verdict.headline),
         el("div", { class: "fine mono" }, `${url} · oaw-audit ${verdict.oawScore}/100 (${verdict.oawStatus})`),
       ),
-      el("span", { class: `join-badge ${badgeClass}` }, verdict.tier.toUpperCase()),
+      el("div", { class: "join-verdict-right" },
+        el("button", { type: "button", class: "button-outline small", id: "export-readiness-json", onclick: exportJson }, "Export (.json)"),
+        el("span", { class: `join-badge ${badgeClass}` }, verdict.tier.toUpperCase()),
+      ),
+    ),
+    el("div", { class: "join-heat", role: "img", "aria-label": `${verdict.checks.filter(c => c.status === "PASS").length}/${verdict.checks.length} freight peer checks passing` },
+      ...verdict.checks.map(c =>
+        el("span", { class: `join-heat-cell ${c.status.toLowerCase()}`, title: `${c.id}: ${c.label} (${c.status})` }, `${c.id} · ${c.status}`),
+      ),
     ),
     el("table", { class: "join-checks" },
       el("thead", {}, el("tr", {}, el("th", {}, "Check"), el("th", {}, "Status"), el("th", {}, "Evidence"))),

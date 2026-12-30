@@ -283,6 +283,20 @@ export class AuditorPanel {
     ];
   }
 
+  /** Compact 17-cell conformance heatmap strip (C01..C17) for instant visual scanning. */
+  static heatmapStrip(checks, label = null) {
+    const cells = (checks || []).map(check => {
+      const tone = String(check.status || "WARN").toLowerCase();
+      return h("span", {
+        class: `audit-heat-cell ${tone}`,
+        title: `${check.id}: ${check.title} (${check.status})`,
+      }, check.id);
+    });
+    return h("div", { class: "audit-heat-row", role: "img", "aria-label": `${label ? `${label}: ` : ""}${(checks || []).filter(c => c.status === "PASS").length}/${(checks || []).length} checks passing` },
+      label ? h("span", { class: "audit-heat-label mono" }, label) : null,
+      h("div", { class: "audit-heatmap" }, ...cells));
+  }
+
   /**
    * Render a report.
    *
@@ -316,6 +330,7 @@ export class AuditorPanel {
         h("div", { class: "audit-summary-actions" },
           h("button", { type: "button", class: "button-outline small", onclick: download }, "Markdown"),
           h("button", { type: "button", class: "button-outline small", id: "download-sarif", onclick: () => DeskView.download(`oaw-audit-${report.network || "site"}.sarif.json`, toSarif(report), "application/sarif+json") }, "SARIF"))),
+      AuditorPanel.heatmapStrip(report.checks),
       AuditorPanel.shareCard(report),
       h("table", { class: "ledger audit-table" },
         h("thead", {}, h("tr", {}, h("th", {}, "Check"), h("th", {}, "What it checks"), h("th", {}, "Status"))),
@@ -344,6 +359,9 @@ export class AuditorPanel {
         h("div", { class: "audit-compare-side" },
           AuditorPanel.scoreRing(repB.summary.score, repB.summary.status, 48),
           h("div", {}, h("span", { class: "form-no" }, labelB), h("div", {}, h("span", { class: `status ${repB.summary.status}` }, repB.summary.status))))),
+      h("div", { class: "audit-compare-heats" },
+        AuditorPanel.heatmapStrip(repA.checks, labelA),
+        AuditorPanel.heatmapStrip(repB.checks, labelB)),
       h("table", { class: "ledger audit-table" },
         h("thead", {}, h("tr", {}, h("th", {}, "Check"), h("th", {}, "Rule (C01–C17)"), h("th", {}, labelA), h("th", {}, labelB))),
         h("tbody", {}, ...rows)));

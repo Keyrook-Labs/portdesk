@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { evaluateFreightPeer, REQUIRED_FREIGHT_ACTIONS } from "../site/join.js";
+import { buildReadinessReport, evaluateFreightPeer, REQUIRED_FREIGHT_ACTIONS } from "../site/join.js";
 import { Auditor } from "../tools/oaw-audit/auditor.mjs";
 import { DirSource } from "../tools/oaw-audit/cli.mjs";
 
@@ -89,4 +89,14 @@ test("oaw-audit C02 rejects malformed non-string/null tool references per upstre
   const c02 = report.checks.find(c => c.id === "C02");
   assert.equal(c02.status, "FAIL");
   assert.ok(c02.findings.some(f => f.level === "fail" && /#420\/#421/.test(f.text)));
+});
+
+test("join readiness report schema & 17-check AuditorPanel heatmap strip exist", async () => {
+  const verdict = evaluateFreightPeer({ summary: { score: 100, status: "PASS" }, checks: [] }, "");
+  const doc = buildReadinessReport("https://harborquote-peer.pages.dev/", verdict);
+  assert.equal(doc.schema, "portdesk.peer-readiness/v1");
+  assert.equal(doc.targetUrl, "https://harborquote-peer.pages.dev/");
+  assert.equal(doc.oawAudit.score, 100);
+  const panelSrc = await readFile(path.join(ROOT, "site/auditor-panel.js"), "utf8");
+  assert.match(panelSrc, /static heatmapStrip\(/);
 });

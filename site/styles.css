@@ -1157,6 +1157,16 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
 /* Print: Form PD-1 on A4 ---------------------------------------------------------- */
 .print-only { display: none; }
 @page { size: A4; margin: 14mm 13mm 16mm; }
+.audit-heat-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 8px 0 10px; }
+.audit-heat-label { font-size: 10.5px; color: var(--ink-2); letter-spacing: .04em; text-transform: uppercase; }
+.audit-heatmap { display: grid; grid-template-columns: repeat(17, minmax(0, 1fr)); gap: 3px; }
+.audit-heat-cell { display: grid; place-items: center; height: 22px; border-radius: 3px; font: 700 9px/1 var(--mono); letter-spacing: -.02em; color: #fff; user-select: none; }
+.audit-heat-cell.pass { background: #0B7048; }
+.audit-heat-cell.warn { background: #A0601A; }
+.audit-heat-cell.fail { background: #B4322A; }
+.audit-compare-heats { display: grid; gap: 6px; margin: 8px 0 10px; }
+.audit-compare-heats .audit-heat-row { margin: 0; }
+
 @media print {
   html, body { background: #fff; }
   body { font-size: 10.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
