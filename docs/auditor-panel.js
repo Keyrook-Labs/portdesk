@@ -94,6 +94,12 @@ export class AuditorPanel {
         "vs VeriMesh", h("span", { class: "audit-chip-host" }, "PR #495")),
       h("button", { type: "button", class: "audit-chip", id: "compare-te", onclick: () => runCompare(here, "https://taught-elsewhere.pages.dev/", "PortDesk", "Taught Elsewhere") },
         "vs Taught Else", h("span", { class: "audit-chip-host" }, "PR #497")),
+      h("button", { type: "button", class: "audit-chip", id: "compare-fs", onclick: () => runCompare(here, "https://fieldsense-mesh-hub.pages.dev/", "PortDesk", "FieldSense") },
+        "vs FieldSense", h("span", { class: "audit-chip-host" }, "PR #500")),
+      h("button", { type: "button", class: "audit-chip", id: "compare-cp", onclick: () => runCompare(here, "https://clearport-customs-desk.pinnaclefi-app.workers.dev/", "PortDesk", "ClearPort") },
+        "vs ClearPort", h("span", { class: "audit-chip-host" }, "PR #501")),
+      h("button", { type: "button", class: "audit-chip", id: "compare-tb", onclick: () => runCompare(here, "https://tariffbridge-desk.vercel.app/", "PortDesk", "TariffBridge") },
+        "vs TariffBridge", h("span", { class: "audit-chip-host" }, "PR #502")),
       h("button", { type: "button", class: "audit-chip", id: "audit-keyrook-suite", onclick: async () => {
         const ticket = ++AuditorPanel.runs;
         const targets = [
