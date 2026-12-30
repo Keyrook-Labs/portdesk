@@ -648,7 +648,28 @@ export class DeskView {
       const row = (label, sub, key) => h("tr", {},
         h("th", { scope: "row" }, label, h("span", { class: "row-sub" }, sub)),
         ...columns.map(column => cell(column, column[`${key}Cents`], column[key])));
-      box.replaceChildren(h("table", { class: "ledger matrix" },
+      const bars = h("div", { class: "incoterm-bars", role: "group", "aria-label": "Seller vs buyer cost split by Incoterm" },
+        h("div", { class: "incoterm-bars-legend" },
+          h("span", { class: "incoterm-leg" }, h("i", { class: "incoterm-swatch exp" }), "Exporter pays"),
+          h("span", { class: "incoterm-leg" }, h("i", { class: "incoterm-swatch buy" }), "Buyer pays")),
+        ...columns.map(column => {
+          const totalCents = Math.max(1, column.exporterPaysCents + column.buyerPaysCents);
+          const expPct = Math.round((column.exporterPaysCents / totalCents) * 100);
+          const buyPct = 100 - expPct;
+          return h("button", {
+            type: "button",
+            class: `incoterm-bar-row${column.active ? " on" : ""}`,
+            "aria-pressed": column.active ? "true" : "false",
+            disabled: locked,
+            onclick: () => pick(column.incoterm),
+          },
+            h("span", { class: "incoterm-tag mono" }, column.incoterm),
+            h("span", { class: "incoterm-track", "aria-hidden": "true" },
+              h("span", { class: "incoterm-seg exp", style: `width:${expPct}%` }),
+              h("span", { class: "incoterm-seg buy", style: `width:${buyPct}%` })),
+            h("span", { class: "incoterm-nums mono" }, `${expPct}% · ${column.exporterPays} / ${column.buyerPays}`));
+        }));
+      box.replaceChildren(bars, h("table", { class: "ledger matrix" },
         h("caption", { class: "visually-hidden" }, "Exporter pays, buyer pays and total landed cost under FOB, CIF and DDP"),
         h("thead", {}, h("tr", {},
           h("th", { scope: "col" }, "Same cargo under"),
