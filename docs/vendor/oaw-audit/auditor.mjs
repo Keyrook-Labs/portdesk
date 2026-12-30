@@ -13,8 +13,8 @@
 // reasons.
 import { RUNTIME_FINGERPRINT } from "./runtime-fingerprint.mjs";
 
-export const AUDITOR_VERSION = "2.5.0";
-export const AUDIT_CHECK_COUNT = 16;
+export const AUDITOR_VERSION = "2.6.0";
+export const AUDIT_CHECK_COUNT = 17;
 
 const LOCAL_TOOL = /^[A-Za-z0-9_.-]+$/;
 const WEB_URL = /^https?:\/\//i;
@@ -259,6 +259,7 @@ export class Auditor {
     await this.checkDelegatedPartners();
     await this.checkNetworkIntegrityAndMesh();
     await this.checkAttestation();
+    await this.checkByokKeyHygiene();
     const count = level => this.checks.filter(check => check.status === level).length;
     return {
       tool: "oaw-audit",
@@ -395,18 +396,22 @@ export class Auditor {
   async checkRuntime() {
     const f = [];
     const expected = this.fingerprint.files;
+    const entries = Object.entries(expected);
+    const results = await Promise.all(entries.map(async ([rel, hash]) => {
+      const bytes = await this.source.bytes(`runtime/${rel}`);
+      if (bytes === null) return { rel, state: "missing" };
+      const same = await Auditor.sha256(bytes) === hash;
+      return { rel, state: same ? "ok" : "changed" };
+    }));
     let missing = 0;
     let changed = 0;
-    for (const [rel, hash] of Object.entries(expected)) {
-      const bytes = await this.source.bytes(`runtime/${rel}`);
-      if (bytes === null) {
+    for (const { rel, state } of results) {
+      if (state === "missing") {
         missing += 1;
         if (missing <= 5) {
           f.push({ level: "fail", text: `runtime/${rel} is missing from the reference runtime` });
         }
-        continue;
-      }
-      if (await Auditor.sha256(bytes) !== hash) {
+      } else if (state === "changed") {
         changed += 1;
         f.push({ level: "fail", text: `runtime/${rel} differs from the reference runtime` });
       }
@@ -1177,6 +1182,72 @@ export class Auditor {
     this.record("C16", "Publisher attestation & cryptographic integrity", f);
   }
 
+  // C17 -------------------------------------------------------------------------------
+  // Client-side BYOK key hygiene & zero-proxy rule (Organizers' Dec 17 API-key rule).
+  async checkByokKeyHygiene() {
+    const f = [];
+    const m = this.facts.manifest;
+    const router = object(m?.llm_router) ? m.llm_router : null;
+    if (!router) {
+      f.push({ level: "fail", text: "llm_router is missing: visitor API-key routing cannot be verified." });
+      return this.record("C17", "BYOK client-direct key hygiene & zero-proxy check", f);
+    }
+    if (router.mock === true) {
+      f.push({ level: "fail", text: "llm_router.mock is true instead of false." });
+    }
+    const siteOrigin = this.source.kind === "url" ? (() => { try { return new URL(this.source.base).origin; } catch { return null; } })() : null;
+    const siteHost = this.source.kind === "url" ? (() => { try { return new URL(this.source.base).hostname; } catch { return null; } })() : null;
+    const isLocalSite = Boolean(siteHost && Auditor.LOOPBACK.includes(siteHost));
+
+    let byokOrigin = null;
+    const byokRaw = typeof router.byok_router === "string" ? router.byok_router.trim() : "";
+    if (!byokRaw) {
+      f.push({ level: "fail", text: "llm_router.byok_router is missing." });
+    } else if (/^\//.test(byokRaw)) {
+      f.push({ level: "fail", text: `llm_router.byok_router (${byokRaw}) is a relative same-origin path; visitor keys must go straight to an HTTPS LLM provider or router, never your own server.` });
+    } else {
+      const parsed = Auditor.webUrl(byokRaw);
+      if (!parsed || (parsed.protocol !== "https:" && !Auditor.LOOPBACK.includes(parsed.hostname))) {
+        f.push({ level: "fail", text: `llm_router.byok_router (${byokRaw}) must be a clean https:// URL without embedded credentials.` });
+      } else {
+        byokOrigin = parsed.origin;
+        if (siteOrigin && !isLocalSite && byokOrigin === siteOrigin) {
+          f.push({ level: "fail", text: `llm_router.byok_router (${byokOrigin}) points to this site's own origin; visitor API keys must go straight to the LLM provider/router, never your server.` });
+        }
+      }
+    }
+
+    const baseRaw = typeof router.base_url === "string" ? router.base_url.trim() : "";
+    if (baseRaw && !/^\//.test(baseRaw)) {
+      const parsedBase = Auditor.webUrl(baseRaw);
+      if (!parsedBase) {
+        f.push({ level: "fail", text: `llm_router.base_url (${baseRaw}) is not a valid HTTPS/loopback URL without credentials.` });
+      }
+    }
+
+    // Ensure no registered action asks the LLM or caller to pass raw API keys/passwords/cards as parameters.
+    const credParam = /\b(?:apiKey|api_key|authToken|auth_token|password|creditCard|cardNumber|cvv|privateKey|seedPhrase)\s*:/;
+    const actionModules = [];
+    if (typeof m?.actions?.module === "string") actionModules.push(m.actions.module.replace(/^\.\//, ""));
+    if (this.facts.bridgeModule) actionModules.push("bridge/bridge-actions.js");
+    for (const rel of actionModules) {
+      const text = await this.source.read(rel);
+      if (!text) continue;
+      for (const def of await this.staticDefinitions(rel, text)) {
+        const paramsBlock = def.chunk.match(/\bparameters\s*:\s*\{[\s\S]*?\}/)?.[0] || "";
+        const match = paramsBlock.match(credParam);
+        if (match) {
+          f.push({ level: "fail", text: `Action ${def.name} in ${rel} declares sensitive credential parameter (${match[0].replace(":", "").trim()}); never collect API keys, passwords, or payment cards via agent tool arguments.` });
+        }
+      }
+    }
+
+    if (!f.some(item => item.level === "fail" || item.level === "warn")) {
+      f.push({ level: "pass", text: `Client-direct BYOK router (${byokOrigin}) verified; no same-origin key proxy, no mock router, and zero credential tool arguments.` });
+    }
+    this.record("C17", "BYOK client-direct key hygiene & zero-proxy check", f);
+  }
+
   // Cycle-guarded BFS from front_man (upstream PR #487 Turn C reachability).
   static tracePartners(network, front) {
     const agents = list(network?.tools).filter(object);
@@ -1501,6 +1572,155 @@ export function meshToMarkdown(mesh) {
     }
   }
   return `${lines.join("\n")}\n`;
+}
+
+/**
+ * Render an oaw-audit report as OASIS SARIF 2.1.0 JSON for GitHub Code Scanning / CI.
+ */
+export function toSarif(report) {
+  const rules = report.checks.map(check => ({
+    id: check.id,
+    name: check.id,
+    shortDescription: { text: check.title },
+    defaultConfiguration: { level: check.status === "FAIL" ? "error" : check.status === "WARN" ? "warning" : "note" },
+    properties: { tags: ["open-agentic-web", "security", "conformance"] },
+  }));
+  const results = [];
+  for (const check of report.checks) {
+    if (check.status === "PASS") continue;
+    const level = check.status === "FAIL" ? "error" : "warning";
+    const items = check.findings.filter(f => f.level === "fail" || f.level === "warn");
+    const listItems = items.length ? items : [{ text: `${check.id} ${check.title}: ${check.status}` }];
+    for (const item of listItems) {
+      results.push({
+        ruleId: check.id,
+        level,
+        message: { text: item.text },
+        locations: [{ physicalLocation: { artifactLocation: { uri: "agent-manifest.json" } } }],
+      });
+    }
+  }
+  return `${JSON.stringify({
+    $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+    version: "2.1.0",
+    runs: [{
+      tool: {
+        driver: {
+          name: "oaw-audit",
+          version: report.version,
+          informationUri: "https://github.com/Keyrook-Labs/portdesk/tree/main/tools/oaw-audit",
+          rules,
+        },
+      },
+      results,
+      properties: {
+        target: report.target,
+        network: report.network,
+        score: report.summary.score,
+        status: report.summary.status,
+      },
+    }],
+  }, null, 2)}\n`;
+}
+
+function escapeSvg(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function shortOriginHost(raw) {
+  try { return new URL(raw).host; } catch { return String(raw || "unknown").replace(/^https?:\/\//i, ""); }
+}
+
+/**
+ * Render a zero-dependency inline SVG directed Partner Mesh topology graph
+ * styled in PortDesk's customs-ledger architectural palette.
+ */
+export function meshToSvg(mesh) {
+  const edges = list(mesh?.edges);
+  const rootHost = shortOriginHost(mesh?.root?.target || "origin");
+  const rowGap = 52;
+  const padY = 22;
+  const height = Math.max(118, padY * 2 + Math.max(1, edges.length) * rowGap);
+  const width = 560;
+  const rootX = 14;
+  const rootW = 186;
+  const rootH = 58;
+  const rootY = Math.round((height - rootH) / 2);
+  const rootRight = rootX + rootW;
+  const rootCy = rootY + Math.round(rootH / 2);
+  const peerX = 348;
+  const peerW = 198;
+  const peerH = 42;
+  const styles = {
+    mutual: { stroke: "#0B7048", fill: "#EBF5F0", text: "#0A5A3A", tag: "MUTUAL ↔", dash: "" },
+    provider: { stroke: "#0E6B63", fill: "#ECF7F5", text: "#0B534D", tag: "PROVIDER →", dash: "" },
+    "one-way": { stroke: "#A0601A", fill: "#FCF5EB", text: "#7C4710", tag: "ONE-WAY →", dash: ' stroke-dasharray="5 3"' },
+    cors: { stroke: "#A0601A", fill: "#FCF5EB", text: "#7C4710", tag: "CORS BLOCK", dash: ' stroke-dasharray="3 3"' },
+    bad: { stroke: "#B4322A", fill: "#FBEFED", text: "#8A231D", tag: "UNREACHABLE", dash: ' stroke-dasharray="2 3"' },
+  };
+  const edgeNodes = [];
+  const peerNodes = [];
+  if (!edges.length) {
+    const y = Math.round((height - peerH) / 2);
+    peerNodes.push(
+      `<rect x="${peerX}" y="${y}" width="${peerW}" height="${peerH}" rx="2" fill="#F8F5EE" stroke="#C9BFA8" stroke-dasharray="4 3"/>`,
+      `<text x="${peerX + 10}" y="${y + 25}" font-family="ui-monospace,Menlo,monospace" font-size="10" fill="#6E6557">No HTTPS partners declared</text>`,
+    );
+  } else {
+    const totalH = edges.length * rowGap - 10;
+    const startY = Math.round((height - totalH) / 2);
+    edges.forEach((edge, i) => {
+      const y = startY + i * rowGap;
+      const cy = y + Math.round(peerH / 2);
+      const key = edge.status === "unreachable" ? "bad"
+        : edge.status === "cors-blocked" ? "cors"
+          : edge.reciprocity === "mutual" ? "mutual"
+            : edge.reciprocity === "provider" ? "provider" : "one-way";
+      const st = styles[key];
+      const mStart = key === "mutual" ? ' marker-start="url(#pd-arr-rev)"' : "";
+      const mEnd = key === "bad" ? "" : ` marker-end="url(#pd-arr-${key === "mutual" || key === "provider" ? "ok" : "warn"})"`;
+      edgeNodes.push(
+        `<path d="M ${rootRight} ${rootCy} C ${rootRight + 52} ${rootCy}, ${peerX - 52} ${cy}, ${peerX - 4} ${cy}" fill="none" stroke="${st.stroke}" stroke-width="1.6"${st.dash}${mStart}${mEnd}/>`,
+        `<rect x="${rootRight + 32}" y="${Math.round((rootCy + cy) / 2) - 8}" width="84" height="16" rx="2" fill="${st.fill}" stroke="${st.stroke}" stroke-width="0.9"/>`,
+        `<text x="${rootRight + 74}" y="${Math.round((rootCy + cy) / 2) + 3}" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="8.5" font-weight="700" fill="${st.text}">${escapeSvg(st.tag)}</text>`,
+      );
+      const host = shortOriginHost(edge.toOrigin || edge.to);
+      const sub = `${edge.peerPolicy || "unknown"}${edge.name ? ` · ${edge.name.slice(0, 24)}` : ""}`;
+      peerNodes.push(
+        `<g data-peer="${escapeSvg(edge.toOrigin || "")}">`,
+        `<rect x="${peerX}" y="${y}" width="${peerW}" height="${peerH}" rx="2" fill="${st.fill}" stroke="${st.stroke}" stroke-width="1.2"/>`,
+        `<text x="${peerX + 9}" y="${y + 17}" font-family="ui-monospace,Menlo,monospace" font-size="10.5" font-weight="700" fill="#1C1915">${escapeSvg(host.slice(0, 26))}</text>`,
+        `<text x="${peerX + 9}" y="${y + 32}" font-family="ui-sans-serif,system-ui,sans-serif" font-size="9.5" fill="${st.text}">${escapeSvg(sub)}</text>`,
+        `</g>`,
+      );
+    });
+  }
+  const summary = `${mesh?.reachableCount ?? 0}/${mesh?.totalPeers ?? 0} reachable · ${mesh?.verdict || "PASS"}`;
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Partner mesh topology for ${escapeSvg(rootHost)}">`,
+    `<title>oaw-audit Partner Mesh · ${escapeSvg(rootHost)}</title>`,
+    `<defs>`,
+    `<marker id="pd-arr-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0B7048"/></marker>`,
+    `<marker id="pd-arr-rev" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 10 1 L 0 5 L 10 9 z" fill="#0B7048"/></marker>`,
+    `<marker id="pd-arr-warn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#A0601A"/></marker>`,
+    `</defs>`,
+    `<rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="2" fill="#FDFBF7" stroke="#D8CFBE"/>`,
+    ...edgeNodes,
+    `<g>`,
+    `<rect x="${rootX}" y="${rootY}" width="${rootW}" height="${rootH}" rx="2" fill="#F5F0E6" stroke="#1C1915" stroke-width="1.3"/>`,
+    `<rect x="${rootX}" y="${rootY}" width="${rootW}" height="3" fill="#1C1915"/>`,
+    `<text x="${rootX + 10}" y="${rootY + 20}" font-family="ui-monospace,Menlo,monospace" font-size="8.5" font-weight="700" fill="#0B7048">AUDITED ORIGIN · ${escapeSvg(mesh?.root?.summary?.score ?? 100)}/100</text>`,
+    `<text x="${rootX + 10}" y="${rootY + 37}" font-family="ui-monospace,Menlo,monospace" font-size="10.5" font-weight="700" fill="#1C1915">${escapeSvg(rootHost.slice(0, 24))}</text>`,
+    `<text x="${rootX + 10}" y="${rootY + 50}" font-family="ui-sans-serif,system-ui,sans-serif" font-size="9" fill="#5D5549">${escapeSvg(summary)}</text>`,
+    `</g>`,
+    ...peerNodes,
+    `</svg>`,
+  ].join("");
 }
 
 export const audit = Auditor.audit;

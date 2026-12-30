@@ -18,10 +18,10 @@
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { Auditor, UrlSource, meshToMarkdown, toMarkdown } from "./auditor.mjs";
+import { Auditor, UrlSource, meshToMarkdown, toMarkdown, toSarif } from "./auditor.mjs";
 import { auditTarget, badgeMarkdown, badgeSvg } from "./badge.mjs";
 
-const USAGE = "Usage: node tools/oaw-audit/cli.mjs <site folder | URL> [--json | --markdown | --badge | --badge-svg] [--audit-url URL] [--out FILE] [--strict] [--no-exec]\n       node tools/oaw-audit/cli.mjs --mesh <site URL> [--json | --markdown] [--out FILE] [--strict]";
+const USAGE = "Usage: node tools/oaw-audit/cli.mjs <site folder | URL> [--json | --markdown | --sarif | --badge | --badge-svg] [--audit-url URL] [--out FILE] [--strict] [--no-exec]\n       node tools/oaw-audit/cli.mjs --mesh <site URL> [--json | --markdown] [--out FILE] [--strict]";
 
 /**
  * Reads a site folder from disk.
@@ -106,6 +106,7 @@ function parse(argv) {
     const arg = argv[i];
     if (arg === "--json") options.format = "json";
     else if (arg === "--markdown" || arg === "--md") options.format = "markdown";
+    else if (arg === "--sarif") options.format = "sarif";
     else if (arg === "--mesh") options.mesh = true;
     else if (arg === "--badge") options.format = "badge";
     else if (arg === "--badge-svg") options.format = "badge-svg";
@@ -196,7 +197,7 @@ export async function main(argv) {
     return options.help ? 0 : 2;
   }
   if (options.mesh) {
-    if (options.format.startsWith("badge") || options.auditUrl) {
+    if (options.format.startsWith("badge") || options.format === "sarif" || options.auditUrl) {
       console.error("--mesh supports text, JSON and Markdown reports.");
       return 2;
     }
@@ -236,6 +237,7 @@ export async function main(argv) {
     text: () => `${toText(report)}\n`,
     json: () => `${JSON.stringify(report, null, 2)}\n`,
     markdown: () => toMarkdown(report),
+    sarif: () => toSarif(report),
     badge: () => toBadge(report, options.auditUrl || (source.kind === "url" ? report.target : null)),
     "badge-svg": () => badgeSvg(report),
   };

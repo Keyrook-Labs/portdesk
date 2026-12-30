@@ -45,13 +45,13 @@ async function edit(file, from, to) {
   await writeFile(file, text.replace(from, to));
 }
 
-test("PortDesk and HarborQuote pass all 16 checks with 0 warnings, executed and static", async () => {
+test("PortDesk and HarborQuote pass all 17 checks with 0 warnings, executed and static", async () => {
   for (const folder of ["site", "peer"]) {
     for (const exec of [true, false]) {
       const report = await auditDir(path.join(ROOT, folder), exec);
       const problems = report.checks.filter(check => check.status !== "PASS").map(check => `${check.id}: ${JSON.stringify(check.findings.filter(f => f.level !== "pass" && f.level !== "info"))}`);
       assert.deepEqual(problems, [], `${folder} (${exec ? "exec" : "static"})`);
-      assert.equal(report.checks.length, 16);
+      assert.equal(report.checks.length, 17);
       assert.equal(report.summary.score, 100);
     }
   }
@@ -234,7 +234,7 @@ async function restNetwork({ url, writes = [], front = {}, commondefs = {}, base
   const read = async rel => (Object.hasOwn(files, rel) ? files[rel] : null);
   const where = base ? { kind: "url", base, headers: new Map() } : { kind: "dir" };
   const report = await Auditor.audit({ ...where, label: "rest fixture", read, bytes: async () => null, list: async () => null });
-  assert.equal(report.version, "2.5.0");
+  assert.equal(report.version, "2.6.0");
   return report.checks.find(check => check.id === "C11");
 }
 

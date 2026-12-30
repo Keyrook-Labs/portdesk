@@ -1,4 +1,4 @@
-# PortDesk v2.7.0 & HarborQuote — 30-Second Judge Fast-Path
+# PortDesk v2.8.0 & HarborQuote — 30-Second Judge Fast-Path
 
 **Live Two-Origin HTTPS Demo (0 API key required for every proof below):**
 - **PortDesk (`github.io`):** https://keyrook-labs.github.io/portdesk/
@@ -13,8 +13,8 @@
 | **4** | Switch **Desk role** to **Compliance Approver** | Blind customs review renders strictly from public filing facts (`✓ Screen searched: 0 private values`), including a public **Downside Stress Envelope (+10% FX / +20% Freight)** and independent **Approve & Countersign Seal** / **Hold for Inspection** controls. |
 | **5** | Switch back to **Exporter Declarant** → adjust **FX & freight stress-test** → click **Copy Stress Memo** | Models live CIF duty/VAT cascade & destination-currency settlement, then runs `SlyGuard` before copying a clean boardroom memo (**0 private `sly_data` fields**). Click **Test Injection Guard** to see poisoned peer directives neutralized (`0 filing fields mutated`). |
 | **6** | Click **Verify HarborQuote via BeaconGrid (3rd Origin)** → **Approve** | Live 3-origin verification (`PortDesk` → `BeaconGrid` → `HarborQuote`) with dual-origin consent and ECDSA P-256 verification. |
-| **7** | Open **Spec Auditor** → **PortDesk vs HarborQuote** | **`oaw-audit 2.5.0`** compares all **16 checks (`C01–C16`)**, including **C15 Network Integrity** and **C16 Publisher Attestation & Cryptographic Integrity** (ECDSA P-256 + SHA-256 digests + origin binding). **PortDesk vs SymbioMesh** runs the same 16-check comparison live. |
-| **8** | Click **Verify Partner Mesh** | The directed matrix reports **`PASS`** with HarborQuote classified as a closed least-privilege **`provider`** (`peer_policy: closed`, `allowed_peers: []`, action bridge declared), with 1-click **Copy Mesh Markdown** and **Download (.md)**. |
+| **7** | Open **Spec Auditor** → **PortDesk vs HarborQuote** → **Download SARIF** | **`oaw-audit 2.6.0`** compares all **17 checks (`C01–C17`)**, including **C15 Network Integrity**, **C16 Publisher Attestation & Cryptographic Integrity** (ECDSA P-256 + SHA-256 digests + origin binding), and **C17 BYOK Client-Direct Key Hygiene** (zero same-origin key proxy / zero credential tool args), with 1-click **Download SARIF (.sarif.json)** for GitHub Code Scanning CI. **PortDesk vs SymbioMesh** runs the same 17-check comparison live. |
+| **8** | Click **Verify Partner Mesh** → **Export SVG** / **Copy Mesh Markdown** | Renders the live inline **Partner Mesh Topology SVG** (`100/100 PASS`) with HarborQuote classified as a closed least-privilege **`provider`** (`peer_policy: closed`, `allowed_peers: []`, action bridge declared), with 1-click **Copy Mesh Markdown**, **Download (.md)**, and **Export SVG**. |
 
 In the **v2.3.0 build**, open **Seal** and click **Simulate 1-Byte Seal Tamper**. The card shows the original and changed byte, both failed Web Crypto checks and the privacy scan. **Restore Verified Seal** verifies the original. The drill runs from a draft in one click.
 

@@ -1,4 +1,4 @@
-# PortDesk v2.7.0 & HarborQuote
+# PortDesk v2.8.0 & HarborQuote
 
 > **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/) · **[30-Second Judge Fast-Path](JUDGE.md)**
 
@@ -37,7 +37,7 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 - **Publisher attestation.** Both sites sign their agent files with ECDSA P-256. A header
   pill verifies the signature in your browser, and BeaconGrid's prober scores both hosted
   builds 100/100 **Attested** ([details](#publisher-attestation)).
-- **oaw-audit** (`tools/oaw-audit/`) runs 16 checks (`C01–C16`) on a local folder or a live URL,
+- **oaw-audit** (`tools/oaw-audit/`) runs 17 checks (`C01–C17`) on a local folder or a live URL,
   validating against the Open Agentic Web reference runtime and action-bridge profile
   ([MVP 0.3](#mvp-profile-03-conformance)). PortDesk also runs it in the browser from
   its **Spec Auditor** drawer, with one-click chips for PortDesk, HarborQuote
@@ -47,6 +47,14 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
+
+## What's new in v2.8.0
+
+- **`oaw-audit 2.6.0` Check `C17` (BYOK Client-Direct Key Hygiene & Zero-Proxy Rule).** Automates the Open Agentic Web Challenge's core API-key security rule (visitor LLM keys must go straight to the provider/router, never proxied through the site's own origin): verifies HTTPS `llm_router.byok_router`, flags same-origin key proxies, relative router paths, `mock: true` routers, and agent tool parameters attempting to collect raw `apiKey`, `password`, `cvv`, or `privateKey` fields. PortDesk and HarborQuote pass all **17/17 checks (`100/100 PASS, 0 WARN`)**.
+- **OASIS SARIF 2.1.0 CI Export (`--sarif` & `Download SARIF`).** Export `oaw-audit` results straight into GitHub Code Scanning / CI via `node tools/oaw-audit/cli.mjs site --sarif` or click **Download SARIF** inside PortDesk's Spec Auditor drawer.
+- **Directed Partner Mesh Topology SVG (`#audit-mesh-svg` & `Export SVG`).** Clicking **Verify Partner Mesh** inside Spec Auditor now renders an inline architectural SVG federation graph (`meshToSvg()`) showing the audited origin (`100/100`), color-coded directed edges (`MUTUAL ↔`, least-privilege `PROVIDER →`, `ONE-WAY →`), and 1-click **Export SVG** alongside **Copy Mesh Markdown** and **Download (.md)**.
+
+![PortDesk v2.8.0 Spec Auditor (oaw-audit 2.6, 17/17 C01–C17 PASS with Download SARIF) and live Directed Partner Mesh Topology SVG showing HarborQuote as a closed least-privilege provider](docs_dev/screenshot-auditor-c17-v28.png)
 
 ## What's new in v2.7.0
 
