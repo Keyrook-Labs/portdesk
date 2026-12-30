@@ -1,8 +1,9 @@
-# PortDesk v2.3.0 & HarborQuote — 30-Second Judge Fast-Path
+# PortDesk v2.4.0 & HarborQuote — 30-Second Judge Fast-Path
 
 **Live Two-Origin HTTPS Demo (0 API key required for every proof below):**
 - **PortDesk (`github.io`):** https://keyrook-labs.github.io/portdesk/
 - **HarborQuote Peer (`pages.dev`):** https://harborquote-peer.pages.dev/
+- **Official Cognizant Directory:** Merged in [`cognizant-ai-labs/agentic-web` PR #481](https://github.com/cognizant-ai-labs/agentic-web/pull/481) (`f1d4af9`).
 
 | Step | Action | What You Verify |
 | --- | --- | --- |

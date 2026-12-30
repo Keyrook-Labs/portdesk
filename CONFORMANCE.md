@@ -1,4 +1,6 @@
-# Open Agentic Web Challenge Wave 14 conformance
+# Open Agentic Web Challenge conformance
+
+> **Official Cognizant AI Labs Directory Status:** Both PortDesk and HarborQuote are **APPROVED & MERGED** in [`cognizant-ai-labs/agentic-web` PR #481](https://github.com/cognizant-ai-labs/agentic-web/pull/481) (commit `f1d4af9`).
 
 Cognizant Stage 1 and headless Chrome scripted checks against the published sites on December 30, 2026.
 

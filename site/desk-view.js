@@ -85,6 +85,8 @@ export class DeskView {
   static role = "exporter";
   // Switches to the approver's screen. approver-view.js sets it.
   static openApprover = () => {};
+  // In-tab FX & freight sensitivity sliders (never mutates desk.filing or any sealed certificate).
+  static stress = { fxShockPct: 0, freightShockPct: 0 };
 
   /**
    * Render now, re-render on every change, and wire the controls.
@@ -117,6 +119,20 @@ export class DeskView {
     // The mode picker decides what a quote request would send, so the lane and the
     // privacy boundary follow it before anything is requested.
     $("freight-mode").addEventListener("change", () => DeskView.render());
+    $("stress-fx")?.addEventListener("input", event => {
+      DeskView.stress.fxShockPct = Number(event.target.value);
+      DeskView.renderStress();
+    });
+    $("stress-freight")?.addEventListener("input", event => {
+      DeskView.stress.freightShockPct = Number(event.target.value);
+      DeskView.renderStress();
+    });
+    $("stress-reset")?.addEventListener("click", () => {
+      DeskView.stress = { fxShockPct: 0, freightShockPct: 0 };
+      if ($("stress-fx")) $("stress-fx").value = "0";
+      if ($("stress-freight")) $("stress-freight").value = "0";
+      DeskView.renderStress();
+    });
     desk.subscribe(() => DeskView.render());
     // Fetch the ECB rates once; the ledger shows the labelled fallback until they arrive.
     FxRates.subscribe(() => DeskView.render());
@@ -565,6 +581,7 @@ export class DeskView {
     note.classList.toggle("on", fta.applies);
     if (!fta.applies) {
       note.replaceChildren(fta.text);
+      DeskView.renderStress(state);
       return;
     }
     const amount = h("strong", { class: "mono" }, fta.dutySavings);
@@ -576,6 +593,29 @@ export class DeskView {
       ` in ${fta.dutyRegion} import duties vs MFN ${fta.mfnRates.join(" / ")}`,
       fta.vatSavingsCents > 0 ? `, plus ${fta.vatSavings} less import VAT on the lower duty.` : ".",
       fta.claimed ? "" : " Tick the preference box to claim it.");
+    DeskView.renderStress(state);
+  }
+
+  /** Non-mutating FX & freight sensitivity readout beneath Schedule D. */
+  static renderStress() {
+    const out = $("stress-readout");
+    if (!out) return;
+    const s = CustomsEngine.stressTest(DeskView.desk.filing, DeskView.stress);
+    const fxOut = $("stress-fx-out");
+    const frOut = $("stress-freight-out");
+    if (fxOut) fxOut.textContent = `${s.fxShockPct > 0 ? "+" : ""}${s.fxShockPct}%`;
+    if (frOut) frOut.textContent = `+${s.freightShockPct}%`;
+    const delta = cents => (cents === 0 ? "±$0.00" : `${cents > 0 ? "+" : ""}${CustomsEngine.usd(cents)}`);
+    const metric = (label, value, sub) => h("div", { class: "stress-cell" },
+      h("span", { class: "stress-label" }, label),
+      h("strong", {}, value),
+      h("span", { class: "stress-sub" }, sub));
+    out.replaceChildren(
+      metric(`Exporter (${s.incoterm})`, CustomsEngine.usd(s.shockedExporterCents), `${delta(s.deltaExporterCents)} vs baseline`),
+      metric("Total landed cost", CustomsEngine.usd(s.shockedLandedCents), s.hasFreight ? `${delta(s.deltaLandedCents)} freight+CIF cascade` : "attach HarborQuote for freight shock"),
+      metric(`Customs (${s.currency})`, s.shockedCustomsLocal, s.currency === "USD" ? "USD lane · 0 FX conversion" : `1 USD = ${s.shockedRate} ${s.currency}`),
+      metric("FTA duty cushion", s.ftaAgreement ? CustomsEngine.usd(s.ftaCushionCents) : "MFN lane", s.ftaAgreement ? `${s.ftaAgreement} buffer vs MFN` : "no bilateral tariff preference"),
+    );
   }
 
   static renderFreight(state) {
@@ -1178,7 +1218,17 @@ export class DeskView {
       !restored && clean.signatureValid && clean.commitmentMatches
         ? h("p", { class: "fine" }, "The original certificate passed both checks.") : null,
       h("p", { class: "byte-privacy" }, "0 private sly_data fields in either certificate JSON"),
-      restored ? null : h("button", { type: "button", class: "button-outline small", id: "byte-drill-restore", onclick: () => DeskView.runByteDrill(true) }, "Restore Verified Seal"),
+      h("div", { class: "row" },
+        h("button", {
+          type: "button", class: "button-outline small", id: "byte-drill-download",
+          onclick: () => {
+            const blob = new Blob([JSON.stringify(original, null, 2)], { type: "application/json" });
+            const link = h("a", { href: URL.createObjectURL(blob), download: `portdesk-seal-${original.certificate.filingId || "drill"}.json` });
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+          },
+        }, "Download Clean JSON"),
+        restored ? null : h("button", { type: "button", class: "button-outline small", id: "byte-drill-restore", onclick: () => DeskView.runByteDrill(true) }, "Restore Verified Seal")),
     ].filter(Boolean));
     panel.hidden = false;
     panel.querySelector(".byte-verdict").focus();

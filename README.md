@@ -1,4 +1,4 @@
-# PortDesk v2.3.0 & HarborQuote
+# PortDesk v2.4.0 & HarborQuote
 
 > **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/) · **[30-Second Judge Fast-Path](JUDGE.md)**
 
@@ -47,6 +47,13 @@ conformance and privacy-boundary auditor for any Open Agentic Website.
 
 Each site's assistant is a Neuro SAN agent network that runs in the visitor's browser on
 the visitor's own LLM key. Both sites are static files with no backend.
+
+## New in v2.4.0 · Wave 15 (PR #481 Merged + FX/Freight Stress-Test + Downloadable Seal Drill JSON)
+
+- **Official Cognizant Directory PR [#481](https://github.com/cognizant-ai-labs/agentic-web/pull/481) Merged (`f1d4af9`):** Both PortDesk (`github.io`) and HarborQuote (`pages.dev`) are approved and merged into the official Open Agentic Web site list.
+- **FX & Freight Stress-Test Sandbox (`Schedule D`):** Non-mutating sensitivity sliders (`FX shock -15%…+15%`, `Freight surcharge 0%…+40%`) model real-time FOB/CIF/DDP landed-cost impact, CIF duty/VAT cascade, destination-currency customs settlement, and bilateral FTA cushion without mutating the filing or touching private `sly_data`.
+- **Download Clean JSON inside the 1-Byte Seal Tamper Drill:** Export the signed ECDSA P-256 drill certificate JSON right from the tamper card, edit 1 byte in any text editor, and drop it into **Verify a certificate file** for independent Web Crypto verification.
+- **Expanded `oaw-audit C01–C13` Head-to-Head Compare:** Added live comparison chips for **PortDesk vs LandedGate** and **PortDesk vs R7 Mesh** inside the Spec Auditor drawer.
 
 ## New in v2.3.0 · Open Agentic Web Challenge Wave 14
 

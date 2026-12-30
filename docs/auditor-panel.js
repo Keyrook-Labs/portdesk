@@ -80,7 +80,11 @@ export class AuditorPanel {
       h("button", { type: "button", class: "audit-chip", id: "compare-bg", onclick: () => runCompare(here, "https://keyrook-labs.github.io/beacongrid/", "PortDesk", "BeaconGrid") },
         "PortDesk vs BeaconGrid", h("span", { class: "audit-chip-host" }, "trust registry")),
       h("button", { type: "button", class: "audit-chip", id: "compare-fc", onclick: () => runCompare(here, "https://fieldcraft-optical.pages.dev/", "PortDesk", "Fieldcraft") },
-        "PortDesk vs Fieldcraft", h("span", { class: "audit-chip-host" }, "agentify-dom")));
+        "PortDesk vs Fieldcraft", h("span", { class: "audit-chip-host" }, "agentify-dom")),
+      h("button", { type: "button", class: "audit-chip", id: "compare-lg", onclick: () => runCompare(here, "https://landedgate.pages.dev/", "PortDesk", "LandedGate") },
+        "PortDesk vs LandedGate", h("span", { class: "audit-chip-host" }, "export peer")),
+      h("button", { type: "button", class: "audit-chip", id: "compare-r7", onclick: () => runCompare(here, "https://r7ai.xyz/agentic/", "PortDesk", "R7 Trust Mesh") },
+        "PortDesk vs R7 Mesh", h("span", { class: "audit-chip-host" }, "trust mesh")));
     dialog.replaceChildren(h("div", { class: "drawer-inner" },
       h("header", { class: "drawer-head" },
         h("div", {}, h("p", { class: "form-no" }, "oaw-audit 2.2 · community tool"), h("h2", { id: "auditor-heading" }, "Spec Auditor")),

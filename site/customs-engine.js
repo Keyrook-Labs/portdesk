@@ -603,4 +603,60 @@ export class CustomsEngine {
       floorBp: vault.minMarginBp,
     };
   }
+
+  /**
+   * Non-mutating FX & freight shock stress test over the current filing (public fields only).
+   *
+   * :param filing: {destination, incoterm, claimPreference, lines, freightQuote}.
+   * :param options: {fxShockPct (-15..15), freightShockPct (0..40), fxSnapshot}.
+   * :return: Stress-tested landed cost, exporter payable, destination-currency customs settlement, and FTA cushion.
+   */
+  static stressTest(filing, { fxShockPct = 0, freightShockPct = 0, fxSnapshot = FxRates.current } = {}) {
+    const fxPct = Math.max(-15, Math.min(15, Number.isFinite(Number(fxShockPct)) ? Math.round(Number(fxShockPct)) : 0));
+    const freightPct = Math.max(0, Math.min(40, Number.isFinite(Number(freightShockPct)) ? Math.round(Number(freightShockPct)) : 0));
+    const currency = FxRates.CURRENCY_BY_DESTINATION[filing.destination] || "USD";
+    const base = CustomsEngine.compute(filing);
+    const factor = 1 + freightPct / 100;
+    const shockedFiling = filing.freightQuote
+      ? {
+          ...filing,
+          freightQuote: {
+            ...filing.freightQuote,
+            originChargesCents: Math.round(filing.freightQuote.originChargesCents * factor),
+            mainFreightCents: Math.round(filing.freightQuote.mainFreightCents * factor),
+            destinationChargesCents: Math.round(filing.freightQuote.destinationChargesCents * factor),
+          },
+        }
+      : { ...filing };
+    const stressed = CustomsEngine.compute(shockedFiling);
+    const baseRate = fxSnapshot.rates[currency] ?? 1;
+    const shockedRate = currency === "USD" || fxPct === 0
+      ? baseRate
+      : Number((baseRate * (1 + fxPct / 100)).toFixed(baseRate >= 100 ? 2 : 5));
+    const shockedSnapshot = { ...fxSnapshot, rates: { ...fxSnapshot.rates, [currency]: shockedRate } };
+    const baseCustomsCents = base.dutiesCents + base.feesCents + base.importVatCents;
+    const stressedCustomsCents = stressed.dutiesCents + stressed.feesCents + stressed.importVatCents;
+    const fta = CustomsEngine.ftaSavings(shockedFiling);
+    return {
+      fxShockPct: fxPct,
+      freightShockPct: freightPct,
+      hasFreight: Boolean(filing.freightQuote),
+      incoterm: filing.incoterm,
+      currency,
+      baseRate,
+      shockedRate,
+      baseLandedCents: base.landedCostCents,
+      shockedLandedCents: stressed.landedCostCents,
+      deltaLandedCents: stressed.landedCostCents - base.landedCostCents,
+      baseExporterCents: base.exporterBorneCents,
+      shockedExporterCents: stressed.exporterBorneCents,
+      deltaExporterCents: stressed.exporterBorneCents - base.exporterBorneCents,
+      baseCustomsCents,
+      stressedCustomsCents,
+      baseCustomsLocal: FxRates.money(baseCustomsCents, currency, fxSnapshot),
+      shockedCustomsLocal: FxRates.money(stressedCustomsCents, currency, shockedSnapshot),
+      ftaCushionCents: fta.dutySavingsCents + fta.vatSavingsCents,
+      ftaAgreement: fta.agreement,
+    };
+  }
 }

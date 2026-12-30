@@ -142,6 +142,22 @@
             <div id="decision-matrix"></div>
             <p class="fta-savings" id="fta-savings"></p>
           </section>
+          <section class="stress-lab" id="stress-lab" aria-labelledby="stress-heading">
+            <header class="decision-head">
+              <h3 id="stress-heading">FX &amp; freight stress-test</h3>
+              <span class="via">non-mutating sensitivity sandbox · 0 private sly_data exposed</span>
+            </header>
+            <div class="stress-controls">
+              <label for="stress-fx">FX shock <output id="stress-fx-out" class="mono">0%</output>
+                <input id="stress-fx" type="range" min="-15" max="15" step="1" value="0">
+              </label>
+              <label for="stress-freight">Freight surcharge <output id="stress-freight-out" class="mono">+0%</output>
+                <input id="stress-freight" type="range" min="0" max="40" step="5" value="0">
+              </label>
+              <button type="button" class="button-outline small" id="stress-reset">Reset 0%</button>
+            </div>
+            <div id="stress-readout" class="stress-grid mono" aria-live="polite"></div>
+          </section>
         </section>
       </div>
 
