@@ -87,7 +87,27 @@ export class AuditorPanel {
       h("button", { type: "button", class: "audit-chip", id: "compare-r7", onclick: () => runCompare(here, "https://r7ai.xyz/agentic/", "PortDesk", "R7 Trust Mesh") },
         "vs R7 Mesh", h("span", { class: "audit-chip-host" }, "trust mesh")),
       h("button", { type: "button", class: "audit-chip", id: "compare-sm", onclick: () => runCompare(here, "https://symbiomesh-plant.vercel.app/", "PortDesk", "SymbioMesh") },
-        "vs SymbioMesh", h("span", { class: "audit-chip-host" }, "partner mesh")));
+        "vs SymbioMesh", h("span", { class: "audit-chip-host" }, "partner mesh")),
+      h("button", { type: "button", class: "audit-chip", id: "compare-ht", onclick: () => runCompare(here, "https://hanoi-trip.hanoi-trip-agentic-web.workers.dev/", "PortDesk", "Hanoi Trip") },
+        "vs Hanoi Trip", h("span", { class: "audit-chip-host" }, "5-origin net")),
+      h("button", { type: "button", class: "audit-chip", id: "audit-keyrook-suite", onclick: async () => {
+        const ticket = ++AuditorPanel.runs;
+        const targets = [
+          ["PortDesk", here],
+          ["HarborQuote", "https://harborquote-peer.pages.dev/"],
+          ["BeaconGrid", "https://keyrook-labs.github.io/beacongrid/"],
+          ["Fieldcraft", "https://fieldcraft-optical.pages.dev/"],
+        ];
+        results.replaceChildren(h("p", { class: "fine" }, "Auditing all 4 PR #481 Keyrook Labs sites across C01–C17…"));
+        try {
+          const reports = await Promise.all(targets.map(([label, url]) =>
+            Auditor.audit(url).then(report => ({ label, url, report })).catch(err => ({ label, url, error: err.message }))));
+          if (ticket === AuditorPanel.runs) results.replaceChildren(AuditorPanel.renderSuite(reports));
+        } catch (error) {
+          if (ticket === AuditorPanel.runs) results.replaceChildren(h("p", { class: "form-error", role: "alert" }, `Suite failed: ${error.message}`));
+        }
+      } },
+        "4-Site Suite", h("span", { class: "audit-chip-host" }, "PR #481 ×4")));
     const meshButton = h("button", { id: "audit-mesh-btn", type: "button", class: "button-outline small", onclick: async () => {
       const currentUrl = auditTarget(input.value);
       const ticket = ++AuditorPanel.runs;
@@ -174,6 +194,34 @@ export class AuditorPanel {
       note.className = "audit-share-note bad";
       note.textContent = `The clipboard is blocked. The ${what} is selected: press ⌘C or Ctrl+C.`;
     }
+  }
+
+  static renderSuite(entries) {
+    const passCount = entries.filter(e => e.report?.summary?.status === "PASS").length;
+    const rows = entries.map(e => {
+      if (e.error) {
+        return h("tr", {},
+          h("td", { class: "mono" }, e.label),
+          h("td", { class: "num bad" }, "ERR"),
+          h("td", {}, e.error),
+        );
+      }
+      const s = e.report.summary;
+      return h("tr", {},
+        h("td", { class: "mono" }, e.label),
+        h("td", { class: `num ${s.status === "PASS" ? "ok" : "warn"}` }, `${s.score}/100`),
+        h("td", { class: "mono" }, `${s.pass}/${e.report.checks.length} PASS · ${s.warn} warn · ${s.fail} fail`),
+      );
+    });
+    return h("div", { class: "audit-result", id: "audit-suite-result" },
+      h("div", { class: "audit-head" },
+        h("div", {},
+          h("p", { class: "audit-score" }, `${passCount}/${entries.length} PASS`),
+          h("p", { class: "audit-target" }, "PR #481 Keyrook Labs 4-Site Conformance Suite (C01–C17)")),
+        h("span", { class: `status ${passCount === entries.length ? "ok" : "warn"}` }, passCount === entries.length ? "ALL 100/100" : "MIXED")),
+      h("table", { class: "audit-table" },
+        h("thead", {}, h("tr", {}, h("th", {}, "Site"), h("th", {}, "Score"), h("th", {}, "Checks"))),
+        h("tbody", {}, ...rows)));
   }
 
   /**
