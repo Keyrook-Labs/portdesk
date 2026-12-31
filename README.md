@@ -1,6 +1,20 @@
-# PortDesk v2.9.0 & HarborQuote
+# PortDesk v2.12.1 & HarborQuote
 
-> **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/) · **[30-Second Judge Fast-Path](JUDGE.md)**
+> **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/) · **[Open Freight Peer `/join.html`](https://keyrook-labs.github.io/portdesk/join.html)** · **[30-Second Judge Fast-Path](JUDGE.md)**
+
+**Officially Merged in Cognizant AI Labs OAW Directory (`PR #481`) · `100/100 PASS (17/17, 0 WARN)` across all 4 live HTTPS origins · `199/199` tests PASS.**
+
+## Visual Showcase
+
+| Form PD-1 Export Desk + 3-Origin Corridor SVG | Spec Auditor (`oaw-audit v2.6`) 17-Check Heatmap |
+| :---: | :---: |
+| ![PortDesk graphic-first export desk with 3-origin corridor SVG, Bill of Lading, and sly_data firewall](docs_dev/screenshot-graphic-overhaul-v29.png) | ![oaw-audit v2.6 Spec Auditor showing 17-check C01-C17 green conformance heatmap strip and live peer comparisons](docs_dev/screenshot-auditor-v212.png) |
+| Zero-key deterministic replay, 3-Origin ECDSA P-256 corridor, `sly_data` firewall (`0 LEAKED`), and Blind Compliance Approver role switch. | Live `C01–C17` heatmap strip, 4-Site Suite (`PR #481`), SARIF 2.1.0, and 1-click comparisons vs ClearPort (`#501`), TariffBridge (`#502`), FieldSense (`#500`), SymbioMesh (`#490`), VeriMesh (`#495`). |
+
+| Open Freight Peer Protocol (`/join.html`) | Schedule D FOB/CIF/DDP Cost-Burden Split Bars |
+| :---: | :---: |
+| ![PortDesk Open Freight Peer Protocol (/join.html) 5-check live compatibility tester and JSON readiness export](docs_dev/screenshot-join-v212.png) | ![Schedule D interactive FOB/CIF/DDP Seller vs Buyer cost-burden split bars and live ECB multi-currency ledger](docs_dev/screenshot-incoterm-v211.png) |
+| Any third-party freight forwarder tests compatibility (`FP-1`–`FP-5`) live in-browser and exports `portdesk.peer-readiness/v1` JSON. | 1-click FOB / CIF / DDP stacked Exporter vs Buyer burden bars (`1% → 23% → 100%`) plus live ECB FX & stress sandbox. |
 
 Two linked Open Agentic Websites for a Vietnamese seafood exporter, plus **oaw-audit**, a
 conformance and privacy-boundary auditor for any Open Agentic Website.
