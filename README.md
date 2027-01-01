@@ -2,14 +2,14 @@
 
 > **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/) · **[Open Freight Peer `/join.html`](https://keyrook-labs.github.io/portdesk/join.html)** · **[30-Second Judge Fast-Path](JUDGE.md)**
 
-**Officially Merged in Cognizant AI Labs OAW Directory (`PR #481`) · `100/100 PASS (17/17, 0 WARN)` across all 4 live HTTPS origins · `199/199` tests PASS.**
+**Officially Merged in Cognizant AI Labs OAW Directory (`PR #481`) · `100/100 PASS (17/17, 0 WARN)` across all 4 live HTTPS origins · `210/210` tests PASS.**
 
 ## Visual Showcase
 
 | Form PD-1 Export Desk + 3-Origin Corridor SVG | Spec Auditor (`oaw-audit v2.6`) 17-Check Heatmap |
 | :---: | :---: |
 | ![PortDesk graphic-first export desk with 3-origin corridor SVG, Bill of Lading, and sly_data firewall](docs_dev/screenshot-graphic-overhaul-v29.png) | ![oaw-audit v2.6 Spec Auditor showing 17-check C01-C17 green conformance heatmap strip and live peer comparisons](docs_dev/screenshot-auditor-v212.png) |
-| Zero-key deterministic replay, 3-Origin ECDSA P-256 corridor, `sly_data` firewall (`0 LEAKED`), and Blind Compliance Approver role switch. | Live `C01–C17` heatmap strip, 4-Site Suite (`PR #481`), SARIF 2.1.0, and 1-click comparisons vs ClearPort (`#501`), TariffBridge (`#502`), FieldSense (`#500`), SymbioMesh (`#490`), VeriMesh (`#495`). |
+| Zero-key deterministic replay, 3-Origin ECDSA P-256 corridor, `sly_data` firewall (`0 LEAKED`), and Blind Compliance Approver role switch. | Live `C01–C17` heatmap strip, 4-Site Suite (`PR #481`), SARIF 2.1.0, and 1-click comparisons vs LandedDesk (`#514`), ClearPort (`#501`), TariffBridge (`#502`), FieldSense (`#500`), SymbioMesh (`#490`), VeriMesh (`#495`). |
 
 | Open Freight Peer Protocol (`/join.html`) | Schedule D FOB/CIF/DDP Cost-Burden Split Bars |
 | :---: | :---: |
