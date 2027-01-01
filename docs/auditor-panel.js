@@ -74,35 +74,10 @@ export class AuditorPanel {
       h("span", { class: "audit-chips-label" }, "Quick audit"),
       ...AuditorPanel.sites(here).map(site => h("button", { type: "button", class: "audit-chip", "data-url": site.url, title: site.url, "aria-pressed": "false", "aria-label": `${site.name} (${site.where})`, onclick: () => run(site.url) },
         site.name, h("span", { class: "audit-chip-host" }, site.where))));
-    const compareBar = h("div", { class: "audit-chips audit-compare-bar", role: "group", "aria-label": "Compare two sites" },
-      h("span", { class: "audit-chips-label" }, "Compare C01–C17"),
-      h("button", { type: "button", class: "audit-chip", id: "compare-hq", onclick: () => runCompare(here, "https://harborquote-peer.pages.dev/", "PortDesk", "HarborQuote") },
-        "vs HarborQuote", h("span", { class: "audit-chip-host" }, "2-origin pair")),
-      h("button", { type: "button", class: "audit-chip", id: "compare-bg", onclick: () => runCompare(here, "https://keyrook-labs.github.io/beacongrid/", "PortDesk", "BeaconGrid") },
-        "vs BeaconGrid", h("span", { class: "audit-chip-host" }, "trust registry")),
-      h("button", { type: "button", class: "audit-chip", id: "compare-fc", onclick: () => runCompare(here, "https://fieldcraft-optical.pages.dev/", "PortDesk", "Fieldcraft") },
-        "vs Fieldcraft", h("span", { class: "audit-chip-host" }, "agentify-dom")),
-      h("button", { type: "button", class: "audit-chip", id: "compare-lg", onclick: () => runCompare(here, "https://landedgate.pages.dev/", "PortDesk", "LandedGate") },
-        "vs LandedGate", h("span", { class: "audit-chip-host" }, "export peer")),
-      h("button", { type: "button", class: "audit-chip", id: "compare-r7", onclick: () => runCompare(here, "https://r7ai.xyz/agentic/", "PortDesk", "R7 Trust Mesh") },
-        "vs R7 Mesh", h("span", { class: "audit-chip-host" }, "trust mesh")),
-      h("button", { type: "button", class: "audit-chip", id: "compare-sm", onclick: () => runCompare(here, "https://symbiomesh-plant.vercel.app/", "PortDesk", "SymbioMesh") },
-        "vs SymbioMesh", h("span", { class: "audit-chip-host" }, "partner mesh")),
-      h("button", { type: "button", class: "audit-chip", id: "compare-ht", onclick: () => runCompare(here, "https://hanoi-trip.hanoi-trip-agentic-web.workers.dev/", "PortDesk", "Hanoi Trip") },
-        "vs Hanoi Trip", h("span", { class: "audit-chip-host" }, "5-origin net")),
-      h("button", { type: "button", class: "audit-chip", id: "compare-vm", onclick: () => runCompare(here, "https://andrewyghub.github.io/verimesh-agentic-web/", "PortDesk", "VeriMesh") },
-        "vs VeriMesh", h("span", { class: "audit-chip-host" }, "PR #495")),
-      h("button", { type: "button", class: "audit-chip", id: "compare-te", onclick: () => runCompare(here, "https://taught-elsewhere.pages.dev/", "PortDesk", "Taught Elsewhere") },
-        "vs Taught Else", h("span", { class: "audit-chip-host" }, "PR #497")),
-      h("button", { type: "button", class: "audit-chip", id: "compare-fs", onclick: () => runCompare(here, "https://fieldsense-mesh-hub.pages.dev/", "PortDesk", "FieldSense") },
-        "vs FieldSense", h("span", { class: "audit-chip-host" }, "PR #500")),
-      h("button", { type: "button", class: "audit-chip", id: "compare-cp", onclick: () => runCompare(here, "https://clearport-customs-desk.pinnaclefi-app.workers.dev/", "PortDesk", "ClearPort") },
-        "vs ClearPort", h("span", { class: "audit-chip-host" }, "PR #501")),
-      h("button", { type: "button", class: "audit-chip", id: "compare-tb", onclick: () => runCompare(here, "https://tariffbridge-desk.vercel.app/", "PortDesk", "TariffBridge") },
-        "vs TariffBridge", h("span", { class: "audit-chip-host" }, "PR #502")),
-      h("button", { type: "button", class: "audit-chip", id: "compare-ld", onclick: () => runCompare(here, "https://ccfuture-lhy.github.io/landed-desk/", "PortDesk", "LandedDesk") },
-        "vs LandedDesk", h("span", { class: "audit-chip-host" }, "PR #514")),
-      h("button", { type: "button", class: "audit-chip", id: "audit-keyrook-suite", onclick: async () => {
+    // A one-line chip: its tag stays in the accessible name and shows as a tooltip.
+    const versus = (id, url, label, tag, short = label) => h("button", { type: "button", class: "audit-chip", id, title: `${label} · ${tag}`, onclick: () => runCompare(here, url, "PortDesk", label) },
+      `vs ${short}`, h("span", { class: "audit-chip-host" }, tag));
+    const suiteButton = h("button", { type: "button", class: "audit-chip", id: "audit-keyrook-suite", title: "PR #481 ×4", onclick: async () => {
         const ticket = ++AuditorPanel.runs;
         const targets = [
           ["PortDesk", here],
@@ -119,7 +94,27 @@ export class AuditorPanel {
           if (ticket === AuditorPanel.runs) results.replaceChildren(h("p", { class: "form-error", role: "alert" }, `Suite failed: ${error.message}`));
         }
       } },
-        "4-Site Suite", h("span", { class: "audit-chip-host" }, "PR #481 ×4")));
+      "4-Site Suite", h("span", { class: "audit-chip-host" }, "PR #481 ×4"));
+    const compareBar = h("div", { class: "audit-chips audit-compare-bar", role: "group", "aria-label": "Compare two sites" },
+      h("div", { class: "audit-chip-row" },
+        h("span", { class: "audit-chips-label" }, "Compare C01–C17"),
+        h("span", { class: "audit-chips-group" }, "Peers"),
+        versus("compare-hq", "https://harborquote-peer.pages.dev/", "HarborQuote", "2-origin pair"),
+        versus("compare-bg", "https://keyrook-labs.github.io/beacongrid/", "BeaconGrid", "trust registry"),
+        versus("compare-fc", "https://fieldcraft-optical.pages.dev/", "Fieldcraft", "agentify-dom"),
+        suiteButton),
+      h("div", { class: "audit-chip-row" },
+        h("span", { class: "audit-chips-group" }, "Ecosystem rivals"),
+        versus("compare-lg", "https://landedgate.pages.dev/", "LandedGate", "export peer"),
+        versus("compare-r7", "https://r7ai.xyz/agentic/", "R7 Trust Mesh", "trust mesh", "R7 Mesh"),
+        versus("compare-sm", "https://symbiomesh-plant.vercel.app/", "SymbioMesh", "partner mesh"),
+        versus("compare-ht", "https://hanoi-trip.hanoi-trip-agentic-web.workers.dev/", "Hanoi Trip", "5-origin net"),
+        versus("compare-vm", "https://andrewyghub.github.io/verimesh-agentic-web/", "VeriMesh", "PR #495"),
+        versus("compare-te", "https://taught-elsewhere.pages.dev/", "Taught Elsewhere", "PR #497", "Taught Else"),
+        versus("compare-fs", "https://fieldsense-mesh-hub.pages.dev/", "FieldSense", "PR #500"),
+        versus("compare-cp", "https://clearport-customs-desk.pinnaclefi-app.workers.dev/", "ClearPort", "PR #501"),
+        versus("compare-tb", "https://tariffbridge-desk.vercel.app/", "TariffBridge", "PR #502"),
+        versus("compare-ld", "https://ccfuture-lhy.github.io/landed-desk/", "LandedDesk", "PR #514")));
     const meshButton = h("button", { id: "audit-mesh-btn", type: "button", class: "button-outline small", onclick: async () => {
       const currentUrl = auditTarget(input.value);
       const ticket = ++AuditorPanel.runs;
@@ -147,9 +142,8 @@ export class AuditorPanel {
       h("div", { class: "auditor-pills" },
         ...["MVP 0.3", "Injection", "Mesh Reachability", "ECDSA P-256", "BYOK Direct"].map(tag => h("span", { class: "auditor-pill" }, tag))),
       form,
-      chips,
+      h("div", { class: "audit-toolbar" }, chips, meshButton),
       compareBar,
-      meshButton,
       results,
     ));
     dialog.showModal();
