@@ -71,8 +71,6 @@ export function s(tag, attrs = {}, ...children) {
   return node;
 }
 
-// Airport names for the air lane, keyed by the IATA codes in CustomsData.
-const AIRPORTS = { SGN: "Tan Son Nhat", LAX: "Los Angeles", AMS: "Amsterdam Schiphol", NRT: "Tokyo Narita", SIN: "Singapore Changi", LHR: "London Heathrow" };
 const MODE_NAMES = { OCEAN: "Ocean FCL", LCL: "Ocean LCL", AIR: "Air" };
 const STEP_TARGETS = { cargo: "cargo-block", freight: "freight", documents: "documents", seal: "seal" };
 
@@ -161,13 +159,15 @@ export class DeskView {
   static render() {
     const desk = DeskView.desk;
     const state = desk.getExportState();
-    DeskView.renderMeta(state);
+    const mode = DeskView.currentMode(state);
+    const route = CustomsData.route(state.destination, mode);
+    DeskView.renderMeta(state, route);
     if (DeskView.role === "approver") {
       return;
     }
-    DeskView.renderCorridors(state);
-    DeskView.renderRoute(state);
-    DeskView.renderFields(state);
+    DeskView.renderCorridors(state, mode);
+    DeskView.renderRoute(state, route, mode);
+    DeskView.renderFields(state, route, mode);
     DeskView.renderCargo(state);
     DeskView.renderComputed(state);
     DeskView.renderFreight(state);
@@ -202,8 +202,8 @@ export class DeskView {
    *
    * :param state: The export state.
    */
-  static renderCorridors(state) {
-    const active = DeskView.desk.activeCorridor();
+  static renderCorridors(state, mode) {
+    const active = DeskView.desk.activeCorridor(mode);
     const locked = state.status === "sealed";
     for (const button of $("corridor-list").querySelectorAll("button")) {
       button.setAttribute("aria-pressed", String(button.dataset.corridor === active));
@@ -351,13 +351,13 @@ export class DeskView {
     }
   }
 
-  static renderMeta(state) {
+  static renderMeta(state, route) {
     const item = (label, value, cls) => [h("dt", {}, label), h("dd", { class: cls }, value)];
     $("filing-meta").replaceChildren(
       ...item("Filing", state.seal ? state.seal.filingId : "PD-DRAFT", "mono"),
       ...item("Version", `v${state.version}`, "mono"),
       ...item("Today", state.todayLabel),
-      ...item("Lane", `VNCLI → ${state.destinationPort.split(" ")[0]}`, "mono"),
+      ...item("Lane", `${route.origin} → ${route.destination}`, "mono"),
     );
     const tag = $("filing-state");
     const sealed = state.status === "sealed";
@@ -366,12 +366,11 @@ export class DeskView {
     tag.classList.toggle("sealed", sealed || held);
   }
 
-  static renderFields(state) {
-    const desk = DeskView.desk;
+  static renderFields(state, route, mode) {
     const locked = state.status === "sealed";
     const field = (label, ...control) => h("div", { class: "bl-field" }, h("span", { class: "bl-label" }, label), ...control);
     const destination = h("select", { id: "destination", disabled: locked, onchange: event => DeskView.apply({ destination: event.target.value }, "cargo-error") },
-      ...Object.entries(CustomsData.DESTINATIONS).map(([key, lane]) => h("option", { value: key, selected: key === state.destination }, `${key} · ${lane.portName}`)));
+      ...CustomsData.destinationIds().map(key => h("option", { value: key, selected: key === state.destination }, `${key} · ${CustomsData.route(key, mode).destinationName}`)));
     const incoterms = h("div", { class: "segmented", role: "radiogroup", "aria-label": "Incoterm" },
       ...["FOB", "CIF", "DDP"].map(term => h("label", { class: term === state.incoterm ? "on" : "" },
         h("input", { type: "radio", name: "incoterm", value: term, checked: term === state.incoterm, disabled: locked, onchange: () => DeskView.apply({ incoterm: term }, "cargo-error") }), term)));
@@ -382,12 +381,11 @@ export class DeskView {
     const destinationLabel = h("label", { for: "destination", class: "bl-label" }, "Destination");
     $("bl-fields").replaceChildren(
       field("Shipper", h("span", { class: "bl-value" }, state.exporter.name), h("span", { class: "bl-sub" }, state.exporter.city)),
-      field("Port of loading", h("span", { class: "bl-value mono" }, "VNCLI"), h("span", { class: "bl-sub" }, CustomsData.EXPORTER.originPortName)),
-      h("div", { class: "bl-field" }, destinationLabel, destination, h("span", { class: "bl-sub" }, `${lane.port} · valuation basis ${state.valuationBasis}`)),
+      field(mode === "AIR" ? "Airport of departure" : "Port of loading", h("span", { class: "bl-value mono" }, route.origin), h("span", { class: "bl-sub" }, route.originName)),
+      h("div", { class: "bl-field" }, destinationLabel, destination, h("span", { class: "bl-sub" }, `${route.destination} · valuation basis ${state.valuationBasis}`)),
       field("Incoterm 2020", incoterms, h("span", { class: "bl-sub" }, state.incotermMeaning)),
       field("Preference", claim, h("span", { class: "bl-sub" }, lane.fta ? lane.originDoc : "MFN rates apply")),
     );
-    void desk;
   }
 
   static renderCargo(state) {
@@ -783,15 +781,11 @@ export class DeskView {
     return $("freight-mode")?.value || "OCEAN";
   }
 
-  static renderRoute(state) {
+  static renderRoute(state, route, mode) {
     const strip = $("route-strip");
-    const mode = DeskView.currentMode(state);
-    const lane = CustomsData.DESTINATIONS[state.destination];
     const air = mode === "AIR";
-    const origin = air
-      ? { code: CustomsData.EXPORTER.originAirport, name: AIRPORTS[CustomsData.EXPORTER.originAirport] }
-      : { code: CustomsData.EXPORTER.originPort, name: "Cat Lai" };
-    const destination = air ? { code: lane.airport, name: AIRPORTS[lane.airport] || lane.portName } : { code: lane.port, name: lane.portName };
+    const origin = { code: route.origin, name: air ? route.originName : "Cat Lai" };
+    const destination = { code: route.destination, name: route.destinationName };
     const quote = state.freightQuote;
     const plan = state.shipment.cubeEstimate;
     const parts = [];

@@ -220,11 +220,9 @@ export class ClearanceDesk {
    * :param mode: "OCEAN", "LCL" or "AIR".
    * :return: {origin, destination}.
    */
-  lane(mode = "OCEAN") {
-    const lane = CustomsData.DESTINATIONS[this.filing.destination];
-    return mode === "AIR"
-      ? { origin: CustomsData.EXPORTER.originAirport, destination: lane.airport }
-      : { origin: CustomsData.EXPORTER.originPort, destination: lane.port };
+  lane(mode = this.filing.freightQuote?.mode) {
+    const { origin, destination } = CustomsData.route(this.filing.destination, mode);
+    return { origin, destination };
   }
 
   /**
@@ -278,7 +276,8 @@ export class ClearanceDesk {
     const lane = CustomsData.DESTINATIONS[this.filing.destination];
     const profile = CustomsEngine.profile(this.filing.lines);
     const quote = this.filing.freightQuote;
-    const request = this.freightRequest("OCEAN");
+    const route = CustomsData.route(this.filing.destination, quote?.mode);
+    const request = this.freightRequest(quote?.mode === "FCL" ? "OCEAN" : quote?.mode);
     return {
       today: today.iso,
       todayLabel: today.label,
@@ -288,7 +287,7 @@ export class ClearanceDesk {
       status: this.sealed ? "sealed" : "draft",
       destination: this.filing.destination,
       destinationName: lane.name,
-      destinationPort: `${lane.port} (${lane.portName})`,
+      destinationPort: `${route.destination} (${route.destinationName})`,
       valuationBasis: lane.basis,
       agreement: lane.fta,
       incoterm: this.filing.incoterm,
@@ -571,7 +570,10 @@ export class ClearanceDesk {
    *
    * :return: A corridor id, or null.
    */
-  activeCorridor() {
+  activeCorridor(mode = this.filing.freightQuote?.mode) {
+    if (mode === "AIR") {
+      return null; // All presets depart from Cat Lai by sea.
+    }
     const { destination, incoterm, claimPreference, lines } = this.filing;
     const same = draft => draft.destination === destination && draft.incoterm === incoterm && draft.claimPreference === claimPreference
       && draft.lines.length === lines.length
@@ -615,12 +617,13 @@ export class ClearanceDesk {
     }
     const computed = CustomsEngine.compute(this.filing);
     const margin = CustomsEngine.marginCheck(this.filing, computed, this.vault.values);
+    const roundsToFloor = margin.status === "warn" && margin.marginBp === margin.floorBp;
     const lane = CustomsData.DESTINATIONS[this.filing.destination];
     const preview = {
       ok: blockers.length === 0,
       ready: blockers.length === 0,
       version: this.version,
-      destination: `${lane.name} via ${lane.port}`,
+      destination: `${lane.name} via ${this.lane().destination}`,
       incoterm: this.filing.incoterm,
       valuationBasis: lane.basis,
       lines: computed.lines.map(line => ({ sku: line.sku, hsCode: line.hsCode, quantity: line.quantity, customsValue: line.customsValue, rate: `${line.rate} (${line.rateBasis})`, duty: line.duty })),
@@ -640,7 +643,7 @@ export class ClearanceDesk {
         ? "The private margin check passed. The figures stay in this browser."
         : "The private margin check is below the exporter's floor. Sealing needs acknowledgeMarginWarning. The figures stay in this browser.",
       sly_data: {
-        private_margin_check: `Gross margin ${CustomsEngine.pct(margin.marginBp)} against a floor of ${CustomsEngine.pct(margin.floorBp)} (${margin.status}).`,
+        private_margin_check: `Gross margin ${roundsToFloor ? "just under " : ""}${CustomsEngine.pct(margin.marginBp)} against a floor of ${CustomsEngine.pct(margin.floorBp)} (${margin.status}).`,
       },
     };
     if (blockers.length) {
@@ -709,7 +712,6 @@ export class ClearanceDesk {
   // A draft drill uses the same public filing layout without reading the vault.
   publicManifest(declarant, taxIdCommitment) {
     const computed = CustomsEngine.compute(this.filing);
-    const lane = CustomsData.DESTINATIONS[this.filing.destination];
     const freightQuoteToken = this.filing.freightQuote?.token ?? null;
     return {
       schema: "portdesk-preclearance-v1",
@@ -717,7 +719,7 @@ export class ClearanceDesk {
       exporter: CustomsData.EXPORTER.name,
       ...(taxIdCommitment === undefined ? {} : { exporterTaxIdCommitment: taxIdCommitment }),
       declarant: declarant,
-      lane: { origin: CustomsData.EXPORTER.originPort, destination: lane.port, country: this.filing.destination },
+      lane: { ...this.lane(), country: this.filing.destination },
       incoterm: this.filing.incoterm,
       claimPreference: this.filing.claimPreference,
       lines: computed.lines.map(line => ({ sku: line.sku, hsCode: line.hsCode, quantity: line.quantity, customsValueCents: line.goodsValueCents, dutyCents: line.dutyCents })),

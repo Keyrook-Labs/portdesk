@@ -101,6 +101,25 @@ test("a token HarborQuote's bridge returned this session is Bridge-Verified with
   assert.equal(provenance(desk).label, BRIDGED);
 });
 
+test("changing the partner address while the quote card is open requires fresh consent", async t => {
+  const controls = { "freight-mode": { value: "OCEAN" }, "freight-request": {}, "freight-error": {} };
+  const before = globalThis.document;
+  globalThis.document = { getElementById: id => controls[id] };
+  t.after(() => { globalThis.document = before; });
+  let base = PEER_BASE;
+  t.mock.method(HarborQuoteClient, "base", async () => base);
+  t.mock.method(HarborQuoteClient, "askConsent", async info => {
+    assert.equal(info.host, new URL(PEER_BASE).host);
+    base = "https://other.example";
+    return "allow";
+  });
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
+  await HarborQuoteClient.onRequest({ preventDefault() {} });
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.match(controls["freight-error"].textContent, /address changed/i);
+  assert.equal(controls["freight-request"].disabled, false);
+});
+
 test("the Request quote call records its receipt through the runtime's registerRemoteActions", async t => {
   const desk = trackedDesk(t);
   await standInBridge(t);
@@ -112,7 +131,7 @@ test("the Request quote call records its receipt through the runtime's registerR
   t.after(() => {
     globalThis.fetch = realFetch;
   });
-  const receipt = await HarborQuoteClient.fetchQuote(desk.freightRequest("OCEAN").args);
+  const receipt = await HarborQuoteClient.fetchQuote(desk.freightRequest("OCEAN").args, PEER_BASE);
   assert.equal(receipt.status, "succeeded", receipt.error);
   assert.equal(desk.quoteReceipts.get(receipt.result.quoteToken)?.action, "quote_freight_shipment");
 });

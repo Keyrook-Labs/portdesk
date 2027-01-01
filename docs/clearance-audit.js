@@ -283,6 +283,7 @@ export class ClearanceAudit {
   static corridor(facts, cert) {
     const { text } = ClearanceAudit;
     const lane = facts.lane;
+    const place = lane && (facts.destination === lane.airport ? CustomsData.AIRPORTS[lane.airport] : lane.portName);
     let agreement = "—";
     if (lane) {
       agreement = !lane.fta ? "none, so MFN rates" : facts.claimPreference ? `${lane.fta} claimed (${lane.originDocShort})` : `${lane.fta} not claimed, so MFN rates`;
@@ -294,7 +295,7 @@ export class ClearanceAudit {
       ...ClearanceAudit.table(["Item", "Filed"], [
         ["Exporter", text(facts.exporter)],
         ["Declarant", ClearanceAudit.code(facts.declarant)],
-        ["Corridor", `${text(facts.origin)} → ${text(facts.destination)}${lane ? ` (${lane.portName}), ${lane.name}` : ""}`],
+        ["Corridor", `${text(facts.origin)} → ${text(facts.destination)}${lane ? ` (${place}), ${lane.name}` : ""}`],
         ["Incoterm 2020", text(facts.incoterm)],
         ["Trade agreement", agreement],
         ["Tariff dataset", text(facts.dataset)],
@@ -391,8 +392,10 @@ export class ClearanceAudit {
       ? `Air, ${count(quote.chargeableKg)} kg chargeable`
       : `Ocean ${text(quote.mode)}, ${count(quote.containers)} × ${text(quote.equipment)}`;
     const split = facts.filing ? CustomsEngine.incotermMatrix(facts.filing) : [];
+    const routeMismatch = quote.originPort !== facts.origin || quote.destinationPort !== facts.destination;
     return [
       ...head,
+      ...(routeMismatch ? ["**Warning** The quoted route differs from the sealed corridor. Check both before relying on this filing.", ""] : []),
       ...ClearanceAudit.table(["Item", "Quoted"], [
         ["Quote", `${text(quote.quoteId)}, token digest verified`],
         ["Quote provenance", ClearanceAudit.provenance(facts.provenance)],

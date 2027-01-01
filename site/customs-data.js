@@ -80,6 +80,17 @@ export class CustomsData {
     GB: { name: "United Kingdom", port: "GBFXT", portName: "Felixstowe", airport: "LHR", basis: "CIF", fta: "UKVFTA", originDoc: "UK origin statement or EUR.1 (UKVFTA)", originDocShort: "EUR.1 / origin statement", dutyRegion: "UK", vatStandard: 20, vatFood: 0, vatName: "UK import VAT", fees: null },
   };
 
+  static AIRPORTS = { SGN: "Tan Son Nhat", LAX: "Los Angeles", AMS: "Amsterdam Schiphol", NRT: "Tokyo Narita", SIN: "Singapore Changi", LHR: "London Heathrow" };
+
+  // Use the filing's market, even if an attached quote is stale after a destination edit.
+  static route(country, mode) {
+    const lane = CustomsData.DESTINATIONS[country];
+    const exporter = CustomsData.EXPORTER;
+    return mode === "AIR"
+      ? { origin: exporter.originAirport, destination: lane.airport, originName: CustomsData.AIRPORTS[exporter.originAirport], destinationName: CustomsData.AIRPORTS[lane.airport] }
+      : { origin: exporter.originPort, destination: lane.port, originName: exporter.originPortName, destinationName: lane.portName };
+  }
+
   /**
    * Duty rates in basis points of the customs value (100 = 1%), by HS code and destination.
    * mfn is the most-favoured-nation rate; pref the agreement rate for Vietnam origin.

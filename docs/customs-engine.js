@@ -384,10 +384,7 @@ export class CustomsEngine {
    */
   static quoteProblems(quote, destination, profile, today) {
     const problems = [];
-    const lane = CustomsData.DESTINATIONS[destination];
-    const isAir = quote.mode === "AIR";
-    const origin = isAir ? CustomsData.EXPORTER.originAirport : CustomsData.EXPORTER.originPort;
-    const target = isAir ? lane.airport : lane.port;
+    const { origin, destination: target } = CustomsData.route(destination, quote.mode);
     if (quote.originPort !== origin || quote.destinationPort !== target) {
       problems.push(`The freight quote is for ${quote.originPort} → ${quote.destinationPort}, but this filing ships ${origin} → ${target}.`);
     }
@@ -659,9 +656,11 @@ export class CustomsEngine {
     }
     const revenue = computed.goodsValueCents;
     const marginCents = revenue - cogs - computed.exporterBorneCents;
+    // Compare before rounding. Even a one-cent shortfall requires acknowledgment.
+    const passes = marginCents * 10000 >= revenue * vault.minMarginBp;
     const marginBp = revenue ? Math.round((marginCents / revenue) * 10000) : 0;
     return {
-      status: marginBp >= vault.minMarginBp ? "pass" : "warn",
+      status: passes ? "pass" : "warn",
       marginBp: marginBp,
       floorBp: vault.minMarginBp,
     };
@@ -750,12 +749,12 @@ export class CustomsEngine {
    */
   static stressMemo(filing, options = {}) {
     const s = CustomsEngine.stressTest(filing, options);
-    const lane = CustomsData.DESTINATIONS[filing.destination];
+    const route = CustomsData.route(filing.destination, filing.freightQuote?.mode);
     const signed = cents => (cents === 0 ? "±$0.00" : `${cents > 0 ? "+" : ""}${CustomsEngine.usd(cents)}`);
     const fxTag = `${s.fxShockPct > 0 ? "+" : ""}${s.fxShockPct}%`;
     const frTag = `+${s.freightShockPct}%`;
     return [
-      `PORTDESK SENSITIVITY MEMO · VNCLI -> ${lane?.port || filing.destination} (${s.incoterm})`,
+      `PORTDESK SENSITIVITY MEMO · ${route.origin} -> ${route.destination} (${s.incoterm})`,
       `Scenario: FX shock ${fxTag} | Freight surcharge ${frTag}`,
       `Exporter (${s.incoterm}): ${CustomsEngine.usd(s.shockedExporterCents)} (${signed(s.deltaExporterCents)} vs ${CustomsEngine.usd(s.baseExporterCents)})`,
       `Total landed cost: ${CustomsEngine.usd(s.shockedLandedCents)} (${s.hasFreight ? `${signed(s.deltaLandedCents)} CIF/freight cascade` : "attach HarborQuote for freight shock"})`,

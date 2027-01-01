@@ -9,7 +9,7 @@ import { CustomsData } from "../site/customs-data.js";
 import { CustomsEngine } from "../site/customs-engine.js";
 import { FxRates } from "../site/fx-rates.js";
 import { CustomsSeal } from "../site/seal.js";
-import { fixedClock, flatten, quoteFor } from "./helpers.mjs";
+import { fixedClock, flatten, quoteFor, readyToSeal } from "./helpers.mjs";
 
 const EXPECTED = {
   "rotterdam": { destination: "EU", currency: "EUR", agreement: "EVFTA", transit: 30, boxes: 1, margin: "pass" },
@@ -79,6 +79,22 @@ test("only the stress test is below the margin floor, before and after freight",
     assert.equal(before.status, expected.margin, `${id} before freight`);
     assert.ok(after.marginBp < before.marginBp, `${id}: freight lowers the margin`);
   }
+});
+
+test("a margin just below the floor cannot round into an unacknowledged seal", async () => {
+  const desk = loaded("rotterdam");
+  desk.addOrUpdateCargo({ lines: [{ sku: "SHRIMP-1620", quantity: 176 }, { sku: "TUNA-LOIN-YF", quantity: 152 }] });
+  const preview = readyToSeal(desk);
+  assert.equal(preview.ready, true);
+  // With the standard quote this order is 20 cents short of the floor.
+  const computed = CustomsEngine.compute(desk.filing);
+  const atFloor = { ...computed, exporterBorneCents: computed.exporterBorneCents - 20 };
+  assert.equal(CustomsEngine.marginCheck(desk.filing, atFloor, desk.vault.values).status, "pass");
+  assert.equal(preview.marginGuardrail, "warn");
+  const args = { expectedVersion: preview.version, expectedTotalPayableUsd: preview.totalPayableUsd, declarantName: "Demo Declarant" };
+  assert.equal(desk.submitForApproval(args).field, "acknowledgeMarginWarning");
+  assert.equal((await desk.sealCustomsFiling(args)).field, "acknowledgeMarginWarning");
+  assert.equal(desk.sealed, null);
 });
 
 test("the stress test warns, and no private figure reaches HarborQuote or a model-visible result", async () => {

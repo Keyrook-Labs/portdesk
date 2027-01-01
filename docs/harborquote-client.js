@@ -132,16 +132,20 @@ export class HarborQuoteClient {
    * Run HarborQuote's quote_freight_shipment through its action bridge.
    *
    * :param args: The quote request (lane, mode, class, kg, m³).
+   * :param approvedBase: The partner folder shown at consent.
    * :return: A promise of the runtime receipt.
    */
-  static async fetchQuote(args) {
-    const base = await HarborQuoteClient.base();
-    const response = await fetch(`${base}/agent-manifest.json`);
+  static async fetchQuote(args, approvedBase) {
+    // Another tab can change the saved partner while the consent card is open.
+    if (approvedBase !== await HarborQuoteClient.base()) {
+      return { status: "failed", error: "The HarborQuote address changed. Request a new quote to review the new address." };
+    }
+    const response = await fetch(`${approvedBase}/agent-manifest.json`, { redirect: "error" });
     if (!response.ok) {
       throw new Error(`HarborQuote's manifest answered ${response.status}.`);
     }
     const manifest = await response.json();
-    const scope = { base, network: manifest.networks[0].name };
+    const scope = { base: approvedBase, network: manifest.networks[0].name };
     await registerRemoteActions(HarborQuoteClient.registry, scope, manifest);
     const entry = HarborQuoteClient.registry.catalog(scope).find(item => item.name === "quote_freight_shipment");
     if (!entry) {
@@ -177,7 +181,7 @@ export class HarborQuoteClient {
     button.disabled = true;
     button.textContent = "Asking HarborQuote…";
     try {
-      const receipt = await HarborQuoteClient.fetchQuote(request.args);
+      const receipt = await HarborQuoteClient.fetchQuote(request.args, base);
       if (receipt.status !== "succeeded" || receipt.result.ok === false) {
         error.textContent = receipt.result?.reason || receipt.error || "HarborQuote did not answer.";
         return;

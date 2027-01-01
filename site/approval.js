@@ -70,6 +70,7 @@ export class ComplianceReview {
     const saving = CustomsEngine.ftaSavings(desk.filing);
     const lane = CustomsData.DESTINATIONS[state.destination];
     const quote = state.freightQuote;
+    const route = CustomsData.route(state.destination, quote?.mode);
     const manifest = desk.sealed?.manifest || null;
     const submission = desk.review.submission;
     return {
@@ -80,8 +81,8 @@ export class ComplianceReview {
       submittedAt: submission?.submittedAt || null,
       submittedVersion: submission?.version || null,
       exporter: `${state.exporter.name}, ${state.exporter.city}`,
-      corridor: `VNCLI → ${lane.port}`,
-      destination: `${lane.portName}, ${state.destinationName}`,
+      corridor: `${route.origin} → ${route.destination}`,
+      destination: `${route.destinationName}, ${state.destinationName}`,
       incoterm: state.incoterm,
       agreement: !lane.fta ? "No agreement: MFN rates" : state.claimPreference ? `${lane.fta} claimed (${lane.originDocShort})` : `${lane.fta} not claimed`,
       valuationBasis: state.valuationBasis,

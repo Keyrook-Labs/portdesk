@@ -83,12 +83,12 @@ export class SandboxReplay {
   /**
    * Ask on the runtime's consent card when the assistant is mounted, or on the page's.
    *
+   * :param base: The partner folder for this request.
    * :param requestText: The partner request.
    * :param payload: The fields that will be sent.
    * :return: A promise of "allow", "always" or "decline".
    */
-  static async consent(requestText, payload) {
-    const base = await HarborQuoteClient.base();
+  static async consent(base, requestText, payload) {
     const { AssistantMount } = await import("./site.js");
     if (AssistantMount.engine && typeof AssistantMount.engine.onConsent === "function") {
       document.getElementById("ns-msgs")?.scrollIntoView({ block: "nearest" });
@@ -166,7 +166,8 @@ export class SandboxReplay {
         if (step.partner) {
           const request = App.page.freightRequest("OCEAN");
           memory.request = request;
-          const answer = await SandboxReplay.consent(request.requestText, request.args);
+          memory.peerBase = await HarborQuoteClient.base();
+          const answer = await SandboxReplay.consent(memory.peerBase, request.requestText, request.args);
           if (answer !== "allow" && answer !== "always") {
             log.done("cancelled", "You declined on the consent card. Nothing was sent to HarborQuote, so the replay stops here.");
             return;
@@ -175,7 +176,7 @@ export class SandboxReplay {
           continue;
         }
         if (step.remote) {
-          const receipt = await HarborQuoteClient.fetchQuote(memory.request.args);
+          const receipt = await HarborQuoteClient.fetchQuote(memory.request.args, memory.peerBase);
           if (receipt.status !== "succeeded" || receipt.result.ok === false) {
             log.done("failed", receipt.result?.reason || receipt.error || "HarborQuote did not answer.");
             return;

@@ -12,7 +12,7 @@ import { Digest } from "../site/digest.js";
 import { SealTamper } from "../site/seal-tamper.js";
 import { CustomsSeal, exportCertificateBundle } from "../site/seal.js";
 import { SlyGuard } from "../site/sly-guard.js";
-import { ROOT, fixedClock, readJson, readyToSeal } from "./helpers.mjs";
+import { ROOT, fixedClock, quoteFor, readJson, readyToSeal } from "./helpers.mjs";
 
 const subtle = webcrypto.subtle;
 const PRIVATE = { taxId: "VN-TAX-0399517", minMarginPct: 17.5, unitCosts: { "SHRIMP-1620": 73.17, "TUNA-LOIN-YF": 158.41 } };
@@ -81,6 +81,18 @@ test("the audit of a sealed filing carries the corridor, HS lines, saving, curre
   // The saving stated is the engine's own.
   const eur = cents => `€${(Math.round(cents * 0.9) / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })} EUR`;
   assert.ok(md.includes(eur(bundle.manifest.totals.totalPayableCents)), "exporter pays, converted");
+});
+
+test("an older seal with ocean ports and an air quote keeps the signed ports and flags the discrepancy", async () => {
+  const desk = new ClearanceDesk({ clock: fixedClock });
+  desk.addOrUpdateCargo({ freightQuoteToken: quoteFor(desk, "AIR").quoteToken });
+  const manifest = desk.publicManifest("Demo Declarant");
+  manifest.lane = { origin: "VNCLI", destination: "NLRTM", country: "EU" };
+  const result = await audit(desk, await foreignBundle(manifest, "PD-20260301-AAAAAA"));
+  assert.equal(result.ok, true, result.reason);
+  assert.match(result.markdown, /Corridor \| VNCLI → NLRTM/);
+  assert.match(result.markdown, /Voyage \| SGN → AMS/);
+  assert.match(result.markdown, /route differs from the sealed corridor/);
 });
 
 test("the audit holds no tax ID, commitment, nonce, margin floor or wholesale cost", async () => {

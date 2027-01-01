@@ -4,9 +4,10 @@ import test from "node:test";
 import { ClearanceDesk } from "../site/app.js";
 import { ComplianceReview } from "../site/approval.js";
 import { ClearanceAudit } from "../site/clearance-audit.js";
+import { CustomsEngine } from "../site/customs-engine.js";
 import { CustomsSeal } from "../site/seal.js";
 import { SlyGuard } from "../site/sly-guard.js";
-import { fixedClock, readyToSeal } from "./helpers.mjs";
+import { fixedClock, quoteFor, readyToSeal } from "./helpers.mjs";
 
 const PRIVATE = { taxId: "SYNTHETIC-PD-94271", minMarginPct: 17.5, unitCosts: { "SHRIMP-1620": 73.17, "TUNA-LOIN-YF": 158.41 } };
 const REASON = ComplianceReview.HOLD_REASONS[0];
@@ -36,6 +37,32 @@ function assertBlind(desk, value) {
   }
   assert.deepEqual(CustomsSeal.privateKeysIn(value), []);
 }
+
+test("an air quote keeps its airport pair through confirmation, countersigning and offline audit", async () => {
+  const desk = new ClearanceDesk({ clock: fixedClock });
+  const quote = quoteFor(desk, "AIR");
+  assert.equal(desk.addOrUpdateCargo({ freightQuoteToken: quote.quoteToken }).ok, true);
+  assert.equal(desk.activeCorridor(), null, "the Rotterdam ocean preset no longer describes this route");
+  for (const doc of desk.documents()) desk.attestDocument(doc.id, true);
+  const preview = desk.previewClearanceFiling();
+  assert.equal(preview.ready, true);
+  assert.match(preview.destination, /via AMS/);
+  assert.match(desk.getExportState().harborquoteRequest, /air SGN to AMS/);
+  assert.match(CustomsEngine.stressMemo(desk.filing), /SGN -> AMS/);
+  const args = { expectedVersion: preview.version, expectedTotalPayableUsd: preview.totalPayableUsd, declarantName: DECLARANT, acknowledgeMarginWarning: true };
+  assert.equal(desk.submitForApproval(args).ok, true);
+  const view = ComplianceReview.project(desk);
+  assert.equal(view.corridor, "SGN → AMS");
+  assert.match(view.destination, /Amsterdam Schiphol/);
+  assert.equal((await desk.approveFiling()).ok, true);
+  const { bundle, markdown } = await bundleAndAudit(desk);
+  assert.deepEqual(bundle.manifest.lane, { origin: "SGN", destination: "AMS", country: "EU" });
+  assert.match(markdown, /Corridor \| SGN → AMS \(Amsterdam Schiphol\)/);
+  assert.doesNotMatch(markdown, /NLRTM|VNCLI|Rotterdam/);
+  assert.doesNotMatch(markdown, /route differs/);
+  desk.startNewFiling();
+  assert.equal(ComplianceReview.project(desk).corridor, "VNCLI → NLRTM");
+});
 
 test("blind approver sees customs facts without reading the vault", () => {
   const { desk, args } = filing();
