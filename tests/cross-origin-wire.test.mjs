@@ -170,7 +170,7 @@ test("a frame that announces from another origin is never connected and gets not
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const desk = new ClearanceDesk({ clock: fixedClock });
   // The runtime gives up after 10 s; the mocked clock skips the wait.
-  const { report, received } = await handshake(t, { calls: CrossOriginWire.calls(desk).calls, announceFrom: "https://example.org", clock: () => t.mock.timers.tick(10000) });
+  const { report, received } = await handshake(t, { calls: CrossOriginWire.calls(desk).calls, announceFrom: "https://example.org", clock: () => t.mock.timers.tick(10000), peerNow: null });
   assert.equal(report.ok, false);
   assert.equal(report.verified, false);
   assert.equal(report.readyOrigin, "https://example.org");

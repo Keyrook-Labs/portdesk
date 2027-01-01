@@ -24,6 +24,12 @@ export class AssistantMount {
    * what it does, so that "Cancel" never has two meanings. With no irreversible action,
    * leave this empty.
    */
+  /**
+   * The seal dialog's margin line when the private check warns. The assistant's
+   * acknowledgeMarginWarning only lets the dialog open; the visitor accepts by confirming.
+   */
+  static MARGIN_WARNING = "warn: below the exporter's private margin floor. Signing accepts this warning; the figures stay in this browser.";
+
   static DIALOGS = {
     "seal_customs_filing": {
       title: "Seal this customs filing?",
@@ -231,7 +237,8 @@ export class AssistantMount {
         "Quote provenance": preview.freightProvenance,
         "Exporter pays": `${preview.totalPayable} under ${preview.incoterm}`,
         "Documents on file": preview.documentsOnFile,
-        "Margin guardrail": preview.marginGuardrail === "pass" ? "pass" : "warn (accepted by the visitor)",
+        // The assistant sets acknowledgeMarginWarning; only the visitor's click accepts it.
+        "Margin guardrail": preview.marginGuardrail === "pass" ? "pass" : AssistantMount.MARGIN_WARNING,
         "Filing version": String(preview.version),
       };
     }

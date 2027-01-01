@@ -25,6 +25,40 @@ export class CustomsEngine {
   // A quote token that this page session did not receive over HarborQuote's action bridge.
   static EXTERNAL_QUOTE = "Format & Digest Checked (external/manual token — not fetched via live bridge in this session)";
 
+  // The HQ1 token grammar, field by field, as HarborQuote writes it (peer/freight-engine.js).
+  // The digest is unkeyed, so anyone can recompute it. These rules stop a re-digested token
+  // from bringing a negative, fractional, non-numeric or absurd amount, or an impossible
+  // date, into a filing that gets signed. A count is a plain non-negative integer with no
+  // leading zero and at most 9 digits, so the digested text and the parsed value agree.
+  static QUOTE_COUNT = /^(?:0|[1-9]\d{0,8})$/;
+  static QUOTE_FIELDS = Object.freeze([
+    ["version", /^HQ1$/],
+    ["origin port", /^[A-Z]{3}(?:[A-Z]{2})?$/],
+    ["destination port", /^[A-Z]{3}(?:[A-Z]{2})?$/],
+    ["mode", /^(?:FCL|LCL|AIR)$/],
+    ["equipment", /^(?:20GP|40HC|40RF|LCL|AWB)$/],
+    ["containers", CustomsEngine.QUOTE_COUNT],
+    ["cargo class", /^(?:general|dangerous|chilled|frozen)$/],
+    ["gross kg", CustomsEngine.QUOTE_COUNT],
+    ["volume", CustomsEngine.QUOTE_COUNT],
+    ["chargeable kg", CustomsEngine.QUOTE_COUNT],
+    ["origin charges", CustomsEngine.QUOTE_COUNT],
+    // Every HarborQuote quote charges main freight; $0 would understate a CIF customs value.
+    ["main freight", /^[1-9]\d{0,8}$/],
+    ["destination charges", CustomsEngine.QUOTE_COUNT],
+    ["transit days", CustomsEngine.QUOTE_COUNT],
+    ["congestion buffer days", CustomsEngine.QUOTE_COUNT],
+    ["quote date", /^\d{8}$/],
+    ["valid-until date", /^\d{8}$/],
+    ["carrier", /^[A-Z]{2,4}$/],
+  ]);
+
+  // Which equipment each mode ships in. FCL needs at least one container; LCL and air none.
+  static QUOTE_EQUIPMENT = Object.freeze({ FCL: ["20GP", "40HC", "40RF"], LCL: ["LCL"], AIR: ["AWB"] });
+
+  // HarborQuote's quotes hold for 7 days. No quote is accepted for longer than a month.
+  static QUOTE_MAX_VALID_DAYS = 31;
+
   /**
    * Format cents as US dollars, such as "$1,234.50".
    *
@@ -287,9 +321,22 @@ export class CustomsEngine {
     if (Digest.quoteDigest(body) !== digest) {
       return { ok: false, reason: "The quote token's digest does not match its contents, so an amount was changed or mistyped. Ask HarborQuote for the quote again.", field: "freightQuoteToken" };
     }
+    const malformed = CustomsEngine.QUOTE_FIELDS.find(([, rule], index) => !rule.test(parts[index]));
+    if (malformed) {
+      return { ok: false, reason: `The quote token's ${malformed[0]} field is not in HarborQuote's format, so PortDesk will not file it. Ask HarborQuote for the quote again.`, field: "freightQuoteToken" };
+    }
     const [, originPort, destinationPort, mode, equipment, containers, cargoClass, grossKg, volumeCm3, chargeableKg, originCents, mainCents, destinationCents, transitDays, bufferDays, quotedOn, validUntil, carrier] = parts;
     const int = value => Number.parseInt(value, 10);
     const date = value => `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`;
+    const fcl = mode === "FCL";
+    if (!CustomsEngine.QUOTE_EQUIPMENT[mode].includes(equipment) || (int(containers) > 0) !== fcl) {
+      return { ok: false, reason: `The quote token ships ${mode} in ${int(containers)} × ${equipment}, which HarborQuote never quotes. Ask HarborQuote for the quote again.`, field: "freightQuoteToken" };
+    }
+    const quotedDay = CustomsEngine.dayNumber(quotedOn);
+    const validDay = CustomsEngine.dayNumber(validUntil);
+    if (quotedDay === null || validDay === null || validDay < quotedDay || validDay - quotedDay > CustomsEngine.QUOTE_MAX_VALID_DAYS) {
+      return { ok: false, reason: `The quote token's dates (${date(quotedOn)} to ${date(validUntil)}) are not a real validity window of at most ${CustomsEngine.QUOTE_MAX_VALID_DAYS} days. Ask HarborQuote for the quote again.`, field: "freightQuoteToken" };
+    }
     const quote = {
       token: token.trim(),
       digest: digest,
@@ -311,6 +358,19 @@ export class CustomsEngine {
     };
     quote.totalCents = quote.originChargesCents + quote.mainFreightCents + quote.destinationChargesCents;
     return { ok: true, quote: quote };
+  }
+
+  /**
+   * A YYYYMMDD calendar date as a day count, for validity windows.
+   *
+   * :param compact: Eight digits, such as 20270107.
+   * :return: Days since 1970-01-01, or null when no such date exists (20270231).
+   */
+  static dayNumber(compact) {
+    const [year, month, day] = [compact.slice(0, 4), compact.slice(4, 6), compact.slice(6, 8)].map(Number);
+    const time = Date.UTC(year, month - 1, day);
+    const back = new Date(time);
+    return back.getUTCFullYear() === year && back.getUTCMonth() === month - 1 && back.getUTCDate() === day ? time / 86400000 : null;
   }
 
   /**
@@ -339,6 +399,9 @@ export class CustomsEngine {
     }
     if (quote.validUntil < today) {
       problems.push(`The freight quote expired on ${quote.validUntil}.`);
+    }
+    if (quote.quotedOn > today) {
+      problems.push(`The freight quote is dated ${quote.quotedOn}, after today, so HarborQuote did not issue it yet.`);
     }
     return problems;
   }

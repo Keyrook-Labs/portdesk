@@ -110,7 +110,7 @@ class SiteActions {
         properties: {
           expectedVersion: { type: "integer", minimum: 1, description: "version from website_preview_clearance_filing in this turn." },
           expectedTotalPayableUsd: { type: "number", minimum: 0, description: "totalPayableUsd from that preview." },
-          declarantName: { type: "string", minLength: 1, maxLength: 100, description: "The declarant's full name, from the visitor." },
+          declarantName: { type: "string", minLength: 2, maxLength: 80, description: "The declarant's full name, from the visitor (2 to 80 characters)." },
           acknowledgeMarginWarning: { type: "boolean", description: "True only if the visitor accepts a margin guardrail warning." },
         },
       },

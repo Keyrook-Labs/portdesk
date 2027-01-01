@@ -142,10 +142,17 @@ export function flatten(value, out = []) {
  *
  * :param t: The test context, which restores the globals.
  * :param options: {hidden: action names not to share, announceFrom: the origin the frame
- *   reports, clock: called once the frame exists}.
+ *   reports, clock: called once the frame exists, peerNow: the partner's Date, FIXED_NOW
+ *   by default, or null}.
  * :return: A promise of {url, received: the messages the bridge side got, listeners}.
  */
-export async function standInBridge(t, { hidden = [], announceFrom = PEER_BASE, clock } = {}) {
+export async function standInBridge(t, { hidden = [], announceFrom = PEER_BASE, clock, peerNow = FIXED_NOW } = {}) {
+  // HarborQuote's frame runs in the visitor's browser, on the same device clock as PortDesk,
+  // so the stand-in quotes on the tests' fixed day too: PortDesk refuses a quote dated after
+  // its own today. null leaves Date alone, for a test that mocks timers itself.
+  if (peerNow) {
+    t.mock.timers.enable({ apis: ["Date"], now: peerNow });
+  }
   const url = `${PEER_BASE}/bridge/action-bridge.html`;
   const registry = await registryWith(registerPeerBridge, { base: `${PEER_BASE}/bridge`, network: "harborquote" });
   const shared = [...registry.entries.values()].filter(entry => entry.availability === "bridge" && entry.callerOrigins.includes("*") && !hidden.includes(entry.name));

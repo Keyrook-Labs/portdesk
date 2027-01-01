@@ -190,6 +190,11 @@ The 1280 × 800 previews show the role switch and injection drill from developme
   and labels a filing's quote **Bridge-Verified (`<origin>`)** or **Format & Digest Checked
   (external/manual token — not fetched via live bridge in this session)**. The freight
   card, the seal dialog, the signed manifest and the audit export carry the label.
+  Because the checksum can be recomputed, every field must also be in HarborQuote's own
+  format: whole cents with no sign or exponent, a non-zero main freight, equipment that
+  matches the mode, and a real validity window of at most 31 days that does not start after
+  today. A re-digested token with a negative freight is refused, so it can never reach a
+  signed certificate or pass the margin guardrail.
 - **Handshake → Attach Quote → Seal.** After **Run Live 2-Origin Handshake**, **Attach
   Quote to Filing** puts that quote on Form PD-1 in one click.
 - **C11 reads every agent** (oaw-audit 0.3.1). A wildcard `sly_data` rule on any agent
