@@ -100,6 +100,8 @@ export class AuditorPanel {
         "vs ClearPort", h("span", { class: "audit-chip-host" }, "PR #501")),
       h("button", { type: "button", class: "audit-chip", id: "compare-tb", onclick: () => runCompare(here, "https://tariffbridge-desk.vercel.app/", "PortDesk", "TariffBridge") },
         "vs TariffBridge", h("span", { class: "audit-chip-host" }, "PR #502")),
+      h("button", { type: "button", class: "audit-chip", id: "compare-ld", onclick: () => runCompare(here, "https://ccfuture-lhy.github.io/landed-desk/", "PortDesk", "LandedDesk") },
+        "vs LandedDesk", h("span", { class: "audit-chip-host" }, "PR #514")),
       h("button", { type: "button", class: "audit-chip", id: "audit-keyrook-suite", onclick: async () => {
         const ticket = ++AuditorPanel.runs;
         const targets = [
