@@ -105,21 +105,23 @@ p { margin: 0 0 8px; }
 .persona .segmented label:has(input[value="approver"]:checked) { background: var(--crimson); }
 .persona + .nav-button { margin-left: 0; }
 
-/* Replay strip -------------------------------------------------------------------- */
+/* Replay strip: a bond-paper desk ribbon, ruled and lettered in ink ------------------ */
 .replay-strip {
   width: min(1200px, calc(100% - 40px)); margin: 6px auto 0; padding: 3px 4px 3px 10px;
   display: flex; gap: 12px; align-items: center; justify-content: space-between;
-  background: var(--wash-teal); border: 1px solid #B9D8D1; border-radius: 3px;
+  background: var(--well); border: 1px solid var(--rule-strong); border-radius: 2px;
 }
-.replay-strip-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; font-size: 12.5px; }
+.replay-strip-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; font-size: 12.5px; }
 .strip-badge {
-  display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 2px;
-  background: var(--teal); color: #fff; font: 700 10.5px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase;
+  display: inline-flex; align-items: center; gap: 7px; padding-right: 12px; border-right: 1px solid var(--rule-strong);
+  color: var(--ink); font: 600 13px/18px var(--serif); letter-spacing: 0.01em; white-space: nowrap;
 }
-.strip-flow { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ink); font-weight: 500; }
-.strip-sep { color: var(--teal); font-weight: 700; }
-.strip-help { display: inline-block; position: relative; font-size: 11.5px; color: var(--ink-2); }
-.strip-help summary { cursor: pointer; list-style: none; color: var(--teal); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.strip-badge svg { box-sizing: border-box; flex: none; width: 17px; height: 17px; padding: 3px; border: 1px solid var(--ink-2); border-radius: 50%; }
+.strip-flow { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; color: var(--ink-2); }
+.strip-sep { color: var(--ink-3); }
+.strip-help { display: inline-block; position: relative; font-size: 12px; color: var(--ink-2); }
+.strip-help summary { cursor: pointer; list-style: none; color: var(--ink-2); font: italic 12.5px/18px var(--serif); text-decoration: underline; text-decoration-color: var(--rule-strong); text-underline-offset: 3px; }
+.strip-help summary:hover { color: var(--ink); text-decoration-color: var(--ink); }
 .strip-help summary::-webkit-details-marker { display: none; }
 .strip-help[open] p { margin: 6px 0 0; max-width: 720px; font-size: 12px; color: var(--ink-2); }
 
@@ -486,10 +488,13 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
   text-align: center; font: 600 10px/1.35 var(--mono);
 }
 .fw-membrane-public, .fw-membrane-vault { padding: 6px 3px 5px; }
-.fw-membrane-public { color: var(--emerald); background: var(--wash-emerald); border-top: 2px solid var(--emerald); }
-.fw-membrane-vault { color: #8E2620; background: var(--wash-crimson); border-top: 2px solid var(--crimson); }
+.fw-membrane-public, .fw-membrane-vault { color: var(--ink-2); background: var(--well); }
+.fw-membrane-public { border-top: 2px solid var(--teal); }
+.fw-membrane-public strong { color: #0A5C52; }
+.fw-membrane-vault { border-top: 2px solid var(--crimson); }
+.fw-membrane-vault strong { color: #8E2620; }
 .fw-membrane-vault strong[data-leak="true"] { color: white; background: #8E2620; padding: 1px 3px; }
-.fw-membrane-lock { display: grid; place-items: center; color: #8E2620; border-inline: 1px solid var(--rule-strong); background: var(--well); }
+.fw-membrane-lock { display: grid; place-items: center; color: var(--ink-2); border-inline: 1px solid var(--rule-strong); background: var(--card); }
 .fw-membrane-lock svg { fill: none; stroke: currentColor; stroke-width: 1.6; }
 .fw-drills { display: flex; justify-content: flex-end; gap: 6px; margin: 7px 0 10px; }
 .fw-drills .button-guard.small { min-height: 26px; padding: 4px 8px; font-size: 11px; }
