@@ -130,8 +130,9 @@ test("auditMesh discovers directed partners and records mutual, one-way, CORS-bl
   assert.deepEqual([mesh.totalPeers, mesh.reachableCount, mesh.mutualCount, mesh.verdict], [4, 2, 1, "FAIL"]);
   const byOrigin = new Map(mesh.edges.map(edge => [edge.toOrigin, edge]));
   assert.deepEqual(byOrigin.get("https://mutual.example"), {
-    from: ROOT_ORIGIN, to, toOrigin: "https://mutual.example", status: "reachable", peerPolicy: "closed",
-    reciprocity: "mutual", name: "Mutual Freight", reason: "The partner declares a return link or origin.",
+    from: ROOT_URL, to, toBase: "https://mutual.example/freight/", toOrigin: "https://mutual.example",
+    status: "reachable", verdict: "PASS", peerPolicy: "closed",
+    reciprocity: "mutual", name: "Freight quotes", reason: "The partner declares a return to the audited site.",
   });
   assert.equal(byOrigin.get("https://one-way.example").reciprocity, "one-way");
   assert.equal(byOrigin.get("https://one-way.example").peerPolicy, "open");
@@ -140,6 +141,19 @@ test("auditMesh discovers directed partners and records mutual, one-way, CORS-bl
   assert.equal(byOrigin.get("https://down.example").status, "unreachable");
   assert.ok(seen.includes(`https://mutual.example/freight/${MANIFEST}`), "a network URL can resolve to a subdirectory manifest");
   assert.ok(!seen.some(url => url.includes("orphan.example") || url.includes("127.0.0.1")), "never probe unreachable tool origins or loopback partners");
+});
+
+test("auditMesh deduplicates site aliases, skips self and keeps siblings on the same host", async () => {
+  const { fetch, seen } = await mockMesh({ extra: [
+    ROOT_URL + "harborquote", ROOT_URL + MANIFEST, ROOT_URL.slice(0, -1),
+    "https://ROOT.example:443/other/desk?query=1#hash", "https://root.example/other/",
+    "https://root.example/other/desk.network.json", "https://root.example/another/desk",
+  ] });
+  const mesh = await Auditor.auditMesh(ROOT_URL + MANIFEST, { fetch });
+  const siblings = mesh.edges.filter(edge => edge.toOrigin === ROOT_ORIGIN);
+  assert.deepEqual(siblings.map(edge => edge.toBase), ["https://root.example/other/", "https://root.example/another/"]);
+  assert.equal(seen.filter(url => url === "https://root.example/other/agent-manifest.json").length, 1);
+  assert.ok(!seen.includes(ROOT_ORIGIN + "/agent-manifest.json"), "no unrelated origin fallback");
 });
 
 test("auditMesh caps the probe at eight origins and honors a smaller limit", async () => {
@@ -157,10 +171,10 @@ test("meshToMarkdown writes the matrix, the verdict and an empty-state message",
   const mesh = await Auditor.auditMesh(ROOT_URL, { fetch });
   const markdown = meshToMarkdown(mesh);
   assert.match(markdown, /^# Directed Partner Mesh Matrix/);
-  assert.match(markdown, /\| Origin A → Origin B \| Status \| Peer Policy \| Reciprocity \|/);
-  assert.match(markdown, /\| https:\/\/root\.example → https:\/\/mutual\.example \| reachable \| closed \| mutual \|/);
+  assert.match(markdown, /\| Site A → Site B \| Status \| Peer Policy \| Reciprocity \|/);
+  assert.match(markdown, /\| https:\/\/root\.example\/desk\/ → https:\/\/mutual\.example\/freight\/ \| reachable \| closed \| mutual \|/);
   assert.match(markdown, /1\/1 reachable · 1 mutual/);
-  assert.match(meshToMarkdown({ ...mesh, totalPeers: 0, reachableCount: 0, mutualCount: 0, edges: [] }), /No HTTPS partner origins probed/);
+  assert.match(meshToMarkdown({ ...mesh, totalPeers: 0, reachableCount: 0, mutualCount: 0, edges: [] }), /No HTTPS partner sites probed/);
 });
 
 test("the CLI serves the mesh in text, JSON and both Markdown flag forms", async t => {

@@ -148,11 +148,11 @@ function toText(report) {
 
 function meshToText(mesh) {
   const lines = ["Directed Partner Mesh Matrix", `oaw-audit ${mesh.auditorVersion} · ${mesh.root.target}`, "",
-    "Origin A → Origin B | Status | Peer Policy | Reciprocity"];
+    "Site A → Site B | Status | Peer Policy | Reciprocity"];
   for (const edge of mesh.edges) {
-    lines.push(`${edge.from} → ${edge.toOrigin} | ${edge.status} | ${edge.peerPolicy} | ${edge.reciprocity}`);
+    lines.push(`${edge.from} → ${edge.toBase} | ${edge.status} | ${edge.peerPolicy} | ${edge.reciprocity}`);
   }
-  if (!mesh.edges.length) lines.push("No HTTPS partner origins probed.");
+  if (!mesh.edges.length) lines.push("No HTTPS partner sites probed.");
   const providerSuffix = mesh.providerCount > 0 ? ` · ${mesh.providerCount} provider` : "";
   lines.push("", `Result: ${mesh.verdict} · ${mesh.reachableCount}/${mesh.totalPeers} reachable · ${mesh.mutualCount} mutual${providerSuffix}`);
   return `${lines.join("\n")}\n`;

@@ -146,6 +146,13 @@ test("demo_mode, a TODO and a hardcoded API key fail the anti-pattern scan", asy
   assert.match(text, /config\.js contains what looks like a OpenRouter key/);
 });
 
+test("C08 ignores HOCON build comments but still catches placeholders in configuration", async () => {
+  const auditHocon = content => violated(dir => writeFile(path.join(dir, "harborquote.hocon"), content));
+  const comment = "  // node <skill>/scripts/build_network.mjs\n# TODO build\n";
+  assert.equal(status(await auditHocon(comment), "C08"), "PASS");
+  assert.equal(status(await auditHocon(comment + 'url = "https://example.org/<partner>"'), "C08"), "FAIL");
+});
+
 test("a private JWK in a published file fails C08; a public one does not", async () => {
   const jwk = { kty: "EC", crv: "P-256", x: "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU", y: "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0" };
   const publicOnly = await violated(dir => writeFile(path.join(dir, "key.json"), JSON.stringify(jwk)));

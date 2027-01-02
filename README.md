@@ -2,7 +2,7 @@
 
 > **Built by [Keyrook Labs](https://github.com/Keyrook-Labs)** · **Live Two-Origin HTTPS Demo:** [PortDesk (`github.io`)](https://keyrook-labs.github.io/portdesk/) ↔ [HarborQuote Peer (`pages.dev`)](https://harborquote-peer.pages.dev/) · **[Open Freight Peer `/join.html`](https://keyrook-labs.github.io/portdesk/join.html)** · **[30-Second Judge Fast-Path](JUDGE.md)**
 
-**Officially Merged in Cognizant AI Labs OAW Directory (`PR #481`) · `100/100 PASS (17/17, 0 WARN)` across all 4 live HTTPS origins · `4`-Partner Multi-Team Connections Map Mesh · `213/213` tests PASS.**
+**Officially Merged in Cognizant AI Labs OAW Directory (`PR #481`) · `100/100 PASS (17/17, 0 WARN)` across all 4 live HTTPS origins · `4`-Partner Multi-Team Connections Map Mesh (`4/4 reachable · 1 mutual · 1 provider · PASS`) · `218/218` tests PASS.**
 
 ## Visual Showcase
 

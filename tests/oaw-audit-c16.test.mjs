@@ -83,36 +83,67 @@ test("C16 rejects cross-origin HTTPS attestation replay while allowing exact ori
   assert.match(findingsText(c16(replay)), /cross-origin replay rejected/);
 });
 
-test("auditMesh classifies closed read-only service providers as provider and yields PASS when root passes", async () => {
+const PORTDESK = "https://keyrook-labs.github.io/portdesk/";
+const BEACONGRID = "https://keyrook-labs.github.io/beacongrid/";
+
+async function portDeskMesh({ back = PORTDESK + "portdesk", mode = "closed", offline = false, broken = false } = {}) {
   const docsDir = new DirSource(path.join(ROOT, "docs"));
   const peerManifest = await readJson("peer/agent-manifest.json");
   const fetch = async (url, init) => {
     assert.equal(init.credentials, "omit");
-    if (url.origin === "https://keyrook-labs.github.io" && url.pathname.startsWith("/portdesk/")) {
-      const rel = url.pathname.slice("/portdesk/".length);
-      const data = await docsDir.bytes(rel);
-      return data ? new Response(data, { status: 200, headers: { "Access-Control-Allow-Origin": "*" } }) : new Response(null, { status: 404 });
+    if (url.href.startsWith(PORTDESK)) {
+      const data = await docsDir.bytes(url.href.slice(PORTDESK.length));
+      return data ? new Response(data, { headers: { "Access-Control-Allow-Origin": "*" } }) : new Response(null, { status: 404 });
     }
-    if (url.href === "https://harborquote-peer.pages.dev/agent-manifest.json") {
-      return Response.json(peerManifest, { headers: { "Access-Control-Allow-Origin": "*" } });
+    if (url.href === BEACONGRID + "agent-manifest.json" && !offline) {
+      return Response.json({
+        brand: "BeaconGrid Discovery Agent", peer_policy: { mode }, allowed_peers: [new URL(PORTDESK).origin],
+        networks: [{ name: "beacongrid", front_man: "registry", hocon: "./beacongrid.network.json" }],
+      });
     }
-    // Model the other external origins as closed providers for this verdict test.
+    if (url.href === BEACONGRID + "beacongrid.network.json" && !broken) {
+      return Response.json({ tools: [{ name: "registry", tools: [back] }, { name: "orphan", tools: [PORTDESK + "portdesk"] }] });
+    }
+    if (url.href === "https://harborquote-peer.pages.dev/agent-manifest.json") return Response.json(peerManifest);
+    if (url.href === "https://harborquote-peer.pages.dev/harborquote.network.json") return Response.json(await readJson("peer/harborquote.network.json"));
     if (url.href === "https://mnbvcxzz1375.github.io/clearremit-desk/agent-manifest.json" ||
         url.href === "https://tariffbeacon-rules-peer.pinnaclefi-app.workers.dev/agent-manifest.json") {
-      return Response.json({ peer_policy: { mode: "closed" }, allowed_peers: [], actions: { bridge: "./bridge/action-bridge.html" } });
+      return Response.json({ peer_policy: { mode: "closed" }, allowed_peers: ["https://elsewhere.example"], actions: { bridge: "./bridge/action-bridge.html" } });
     }
     return new Response(null, { status: 404 });
   };
-  const mesh = await Auditor.auditMesh("https://keyrook-labs.github.io/portdesk/", { fetch });
-  assert.equal(mesh.root.summary.status, "PASS", JSON.stringify(mesh.root.checks.filter(c => c.status !== "PASS")));
-  // The directed mesh probes other origins. BeaconGrid shares PortDesk's origin.
-  assert.equal(mesh.totalPeers, 3);
-  assert.equal(mesh.reachableCount, 3);
-  assert.equal(mesh.mutualCount, 0);
-  assert.equal(mesh.providerCount, 3);
-  assert.equal(mesh.verdict, "PASS");
-  assert.equal(mesh.edges[0].reciprocity, "provider");
+  return Auditor.auditMesh(PORTDESK, { fetch });
+}
+
+test("PortDesk ↔ BeaconGrid is mutual and the closed four-site partner mesh passes with two one-way peers", async () => {
+  const mesh = await portDeskMesh();
+  assert.equal(mesh.root.summary.status, "PASS");
+  assert.deepEqual([mesh.totalPeers, mesh.reachableCount, mesh.mutualCount, mesh.providerCount, mesh.verdict], [4, 4, 1, 1, "PASS"]);
+  assert.deepEqual(mesh.edges.map(edge => [edge.name, edge.reciprocity, edge.verdict]), [
+    ["HarborQuote Freight Desk", "provider", "PASS"],
+    ["BeaconGrid Trust Registry", "mutual", "PASS"],
+    ["ClearRemit Desk", "one-way", "PASS"],
+    ["TariffBeacon Rules Authority", "one-way", "PASS"],
+  ]);
   const md = meshToMarkdown(mesh);
-  assert.match(md, /\*\*PASS\*\* · 3\/3 reachable · 0 mutual · 3 provider/);
-  assert.match(md, /\| https:\/\/keyrook-labs\.github\.io → https:\/\/harborquote-peer\.pages\.dev \| reachable \| closed \| provider \|/);
+  assert.ok(md.includes("**PASS** · 4/4 reachable · 1 mutual · 1 provider"));
+  assert.ok(md.includes(`| ${PORTDESK} → ${BEACONGRID} | reachable | closed | mutual |`));
+});
+
+test("a shared allowlist origin, a sibling link and an orphan return tool cannot establish reciprocity", async () => {
+  const mesh = await portDeskMesh({ back: "https://keyrook-labs.github.io/other/portdesk" });
+  assert.equal(mesh.mutualCount, 0);
+  assert.equal(mesh.edges.find(edge => edge.toBase === BEACONGRID).reciprocity, "one-way");
+  assert.equal(mesh.verdict, "PASS");
+});
+
+test("open or unknown policy, unavailable manifests and unverifiable networks still warn on a passing root", async () => {
+  for (const options of [{ mode: "open" }, { mode: "invalid" }, { offline: true }, { broken: true }]) {
+    const mesh = await portDeskMesh(options);
+    assert.equal(mesh.verdict, "WARN", JSON.stringify(options));
+    const edge = mesh.edges.find(edge => edge.toBase === BEACONGRID);
+    assert.equal(edge.verdict, "WARN");
+    assert.equal(edge.status, options.offline ? "unreachable" : "reachable");
+    if (options.mode) assert.equal(edge.reciprocity, "mutual");
+  }
 });

@@ -105,19 +105,27 @@ export class AuditorPanel {
         suiteButton),
       h("div", { class: "audit-chip-row" },
         h("span", { class: "audit-chips-group" }, "Ecosystem rivals"),
-        versus("compare-lg", "https://landedgate.pages.dev/", "LandedGate", "export peer"),
-        versus("compare-r7", "https://r7ai.xyz/agentic/", "R7 Trust Mesh", "trust mesh", "R7 Mesh"),
-        versus("compare-sm", "https://symbiomesh-plant.vercel.app/", "SymbioMesh", "partner mesh"),
-        versus("compare-ht", "https://hanoi-trip.hanoi-trip-agentic-web.workers.dev/", "Hanoi Trip", "5-origin net"),
-        versus("compare-vm", "https://andrewyghub.github.io/verimesh-agentic-web/", "VeriMesh", "PR #495"),
-        versus("compare-te", "https://taught-elsewhere.pages.dev/", "Taught Elsewhere", "PR #497", "Taught Else"),
-        versus("compare-fs", "https://fieldsense-mesh-hub.pages.dev/", "FieldSense", "PR #500"),
+        versus("compare-ed", "https://vermillion-sawine-952fb0.netlify.app/", "EuroDuty & Ship Agent", "PR #534", "EuroDuty"),
+        versus("compare-pg", "https://policyguard-buyer.vercel.app/", "PolicyGuard", "PR #540"),
+        versus("compare-ld", "https://ccfuture-lhy.github.io/landed-desk/", "LandedDesk", "PR #514"),
+        versus("compare-cr", "https://mnbvcxzz1375.github.io/clearremit-desk/", "ClearRemit", "FX spreads"),
+        versus("compare-sri", "https://fineprint-desk.pages.dev/", "Agent SRI", "fineprint-desk.pages.dev"),
         versus("compare-cp", "https://clearport-customs-desk.pinnaclefi-app.workers.dev/", "ClearPort", "PR #501"),
         versus("compare-tb", "https://tariffbridge-desk.vercel.app/", "TariffBridge", "PR #502"),
-        h("span", { class: "audit-chips" },
-          versus("compare-ld", "https://ccfuture-lhy.github.io/landed-desk/", "LandedDesk", "PR #514"),
-          versus("compare-cr", "https://mnbvcxzz1375.github.io/clearremit-desk/", "ClearRemit", "FX spreads"),
-          versus("compare-sri", "https://fineprint-desk.pages.dev/", "Agent SRI", "fineprint-desk.pages.dev"))));
+        versus("compare-lg", "https://landedgate.pages.dev/", "LandedGate", "export peer"),
+        h("select", { class: "audit-chip", "aria-label": "Compare PortDesk with more rivals", onchange: event => {
+          const select = event.currentTarget;
+          const option = select.selectedOptions[0];
+          if (option.value) runCompare(here, option.value, "PortDesk", option.text);
+          select.selectedIndex = 0;
+        } },
+        h("option", { value: "", disabled: true, selected: true }, "More rivals"),
+        h("option", { value: "https://fieldsense-mesh-hub.pages.dev/" }, "FieldSense"),
+        h("option", { value: "https://taught-elsewhere.pages.dev/" }, "Taught Elsewhere"),
+        h("option", { value: "https://andrewyghub.github.io/verimesh-agentic-web/" }, "VeriMesh"),
+        h("option", { value: "https://hanoi-trip.hanoi-trip-agentic-web.workers.dev/" }, "Hanoi Trip"),
+        h("option", { value: "https://symbiomesh-plant.vercel.app/" }, "SymbioMesh"),
+        h("option", { value: "https://r7ai.xyz/agentic/" }, "R7 Trust Mesh"))));
     const meshButton = h("button", { id: "audit-mesh-btn", type: "button", class: "button-outline small", onclick: async () => {
       const currentUrl = auditTarget(input.value);
       const ticket = ++AuditorPanel.runs;
@@ -374,7 +382,6 @@ export class AuditorPanel {
 
   static renderMesh(mesh) {
     const marks = { reachable: "PASS", "cors-blocked": "WARN", unreachable: "FAIL" };
-    const recipMark = { mutual: "PASS", provider: "PASS", "one-way": "WARN", unknown: "FAIL" };
     const markdown = meshToMarkdown(mesh);
     const svgText = meshToSvg(mesh);
     let svgEl = null;
@@ -396,12 +403,12 @@ export class AuditorPanel {
       }
     };
     const rows = mesh.edges.map(edge => h("tr", {},
-      h("td", { class: "mono" }, edge.from,
-        h("span", { class: "audit-mesh-partner", title: edge.to }, `→ ${edge.toOrigin}`),
-        edge.name ? h("span", { class: "row-sub" }, edge.name) : null),
+      h("td", {},
+        edge.name ? h("strong", {}, edge.name) : null,
+        h("span", { class: "audit-mesh-partner mono", title: edge.to }, edge.toBase)),
       h("td", {}, h("span", { class: `status ${marks[edge.status]}`, title: edge.reason }, edge.status)),
       h("td", {}, edge.peerPolicy),
-      h("td", {}, h("span", { class: `status ${recipMark[edge.reciprocity] || "WARN"}`, title: edge.reason }, edge.reciprocity))));
+      h("td", {}, h("span", { class: `status ${edge.verdict}`, title: edge.reason }, edge.reciprocity))));
     const providerSuffix = mesh.providerCount > 0 ? ` · ${mesh.providerCount} provider` : "";
     return h("section", { id: "audit-mesh-view", class: "audit-mesh", "aria-labelledby": "audit-mesh-heading" },
       h("div", { class: "audit-mesh-head" },
@@ -416,8 +423,8 @@ export class AuditorPanel {
       note,
       svgEl ? h("div", { id: "audit-mesh-svg", class: "audit-mesh-svg" }, svgEl) : null,
       rows.length ? h("table", { class: "ledger compact audit-mesh-table" },
-        h("thead", {}, h("tr", {}, ...["Origin → Partner", "Status", "Policy", "Reciprocity"].map(label => h("th", { scope: "col" }, label)))),
-        h("tbody", {}, ...rows)) : h("p", { class: "empty" }, "No HTTPS partner origins probed."));
+        h("thead", {}, h("tr", {}, ...["Partner site", "Status", "Policy", "Reciprocity"].map(label => h("th", { scope: "col" }, label)))),
+        h("tbody", {}, ...rows)) : h("p", { class: "empty" }, "No HTTPS partner sites probed."));
   }
 }
 

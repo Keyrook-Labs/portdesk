@@ -114,6 +114,26 @@ test("meshToSvg renders escaped inline SVG with provider and mutual trust edges"
   assert.ok(svg.includes("&lt;img"));
 });
 
+test("meshToSvg keeps long titles and addresses within their boxes with full escaped tooltips", () => {
+  const host = "tariffbeacon-rules-peer.pinnaclefi-app.workers.dev";
+  const name = "TariffBeacon Rules Authority";
+  const edge = { toBase: `https://${host}/`, status: "reachable", peerPolicy: "closed", reciprocity: "one-way", verdict: "PASS", name };
+  const svg = meshToSvg({
+    root: { target: "https://keyrook-labs.github.io/portdesk/" },
+    edges: [edge, { ...edge, name: name + " <Partner> & More", toBase: "https://keyrook-labs.github.io/beacongrid/" }],
+  });
+  const labels = [...svg.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map(match => match[1]);
+  assert.ok(labels.includes(name));
+  assert.ok(labels.includes("tariffbeacon-rules…workers.dev"));
+  assert.ok(labels.includes("keyrook-labs…/portdesk"));
+  assert.ok(labels.includes("keyrook-labs…/beacongrid"));
+  assert.ok(labels.some(text => text.startsWith("TariffBeacon") && text.endsWith("…")));
+  assert.ok(labels.every(text => text.length <= 30));
+  assert.ok(svg.includes(`<title>${name} · closed · https://${host}/</title>`));
+  assert.ok(svg.includes("&lt;Partner&gt; &amp; More"));
+  assert.ok(!svg.includes('marker-end="url(#pd-arr-warn)"'));
+});
+
 test("C06 parses agentify-dom declarative action maps with agent.definitions() and catches wildcard writes", async () => {
   const baseManifest = {
     brand: "Fieldcraft Test",
