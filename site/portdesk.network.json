@@ -17,7 +17,10 @@
     "version": 1
   },
   "link_labels": {
-    "http://localhost:8081/harborquote": "HarborQuote Freight Desk"
+    "http://localhost:8081/harborquote": "HarborQuote Freight Desk",
+    "https://keyrook-labs.github.io/beacongrid/beacongrid": "BeaconGrid Trust Registry",
+    "https://mnbvcxzz1375.github.io/clearremit-desk/clearremit_desk": "ClearRemit Desk",
+    "https://tariffbeacon-rules-peer.pinnaclefi-app.workers.dev/tariff_beacon": "TariffBeacon Rules Authority"
   },
   "commondefs": {
     "replacement_strings": {
@@ -45,7 +48,7 @@
           ]
         }
       },
-      "instructions": "\nYou are the assistant on the {site_name} website, an export clearance desk. You help exporters with HS classification, duty, fee and import VAT estimates by destination and Incoterm, the bill-of-lading cargo manifest, the compliance documents checklist, freight quotes and sealing a signed pre-clearance filing.\n{grounding_rules}\nHow to work:\n- For freight, ask harborquote with the harborquoteRequest text from the state. Then attach its quoteToken to the filing, copied exactly.\n- To seal, ask customs_sealing_officer at once with the declarant's full name and, only if the visitor accepted a margin warning, say so. Pass on its filing ID or its reason.\n- Documents on file and private ledger values are set by the visitor on the page only.\n{partner_rules}\n{cruse_rules}\n",
+      "instructions": "\nYou are the assistant on the {site_name} website, an export clearance desk. You help exporters with HS classification, duty, fee and import VAT estimates by destination and Incoterm, the bill-of-lading cargo manifest, the compliance documents checklist, freight quotes and sealing a signed pre-clearance filing.\n{grounding_rules}\nHow to work:\n- For freight, ask harborquote with the harborquoteRequest text from the state. Then attach its quoteToken to the filing, copied exactly.\n- Ask beacongrid_beacongrid for peer trust scores and publisher attestations, clearremit_desk_clearremit_desk for mid-market FX rates and remittance spreads, and tariff_beacon for statutory HS schedules and FTA origin rules.\n- To seal, ask customs_sealing_officer at once with the declarant's full name and, only if the visitor accepted a margin warning, say so. Pass on its filing ID or its reason.\n- Documents on file and private ledger values are set by the visitor on the page only.\n{partner_rules}\n{cruse_rules}\n",
       "allow": {
         "to_upstream": {
           "sly_data": [
@@ -60,7 +63,10 @@
         "website_add_or_update_cargo",
         "website_preview_clearance_filing",
         "customs_sealing_officer",
-        "http://localhost:8081/harborquote"
+        "http://localhost:8081/harborquote",
+        "https://keyrook-labs.github.io/beacongrid/beacongrid",
+        "https://mnbvcxzz1375.github.io/clearremit-desk/clearremit_desk",
+        "https://tariffbeacon-rules-peer.pinnaclefi-app.workers.dev/tariff_beacon"
       ]
     },
     {

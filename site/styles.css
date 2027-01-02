@@ -722,6 +722,14 @@ dialog::backdrop { background: rgba(19, 34, 56, 0.38); }
 }
 .audit-compare-bar { margin-top: 6px; padding: 6px 0 7px; border: solid var(--rule); border-width: 1px 0; }
 .audit-chip-row { flex: 1 1 100%; min-width: 0; }
+@media (max-width: 660px) {
+  #auditor-drawer .drawer-inner { padding-inline: 12px; }
+  .audit-compare-bar .audit-chip { margin-right: 0; padding-inline: 4px; }
+  .audit-chip-row .audit-chips-group { max-width: min-content; white-space: normal; margin-right: 0; letter-spacing: normal; }
+}
+@media (max-width: 389px) {
+  .audit-compare-bar .audit-chip { font-size: 10px; padding-inline: 3px; }
+}
 .audit-compare-summary { align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--card); border: 1px solid var(--rule-strong); border-top: 2px solid var(--ink); border-radius: 2px; }
 .audit-compare-side { display: flex; align-items: center; gap: 10px; }
 .audit-share-raw { margin-top: 6px; font-size: 11.5px; color: var(--ink-2); }

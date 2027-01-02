@@ -95,6 +95,26 @@ test("private values are removed at any depth and under any name, even inside an
   assert.equal(checked.stripped[0].field, "exporterTaxId");
 });
 
+test("FX and tariff reads forward only public arguments and strip private quote values", t => {
+  const ledger = SlyGuard.ledger(guardedDesk(t));
+  const pair = { from: "USD", to: "EUR" };
+  for (const [name, args] of Object.entries({
+    get_desk_state: {},
+    get_midmarket_rate: pair,
+    audit_transfer_quote: { ...pair, sendAmount: 1000, receiveAmount: 900, statedFee: 5 },
+    get_schedule_state: {},
+    lookup_hs_schedule: { hs6: "8507.60", importMarket: "US" },
+    check_fta_rule: { hs6: "8516.71", corridorId: "MX-US-USMCA" },
+  })) {
+    const { payload } = SlyGuard.frame("execute", { name, args: { ...args, ...PRIVATE }, slyData: PRIVATE }, ledger);
+    assert.deepEqual(payload, { name, args, slyData: {} });
+  }
+  const hidden = { ...pair, sendAmount: 73.17, receiveAmount: 158.41, statedFee: -1, providerName: PRIVATE.taxId };
+  assert.deepEqual(SlyGuard.sanitize("audit_transfer_quote", hidden, ledger).args, pair);
+  assert.deepEqual(SlyGuard.sanitize("check_fta_rule", { hs6: PRIVATE.taxId, corridorId: "unknown" }, ledger).args, {});
+  assert.throws(() => SlyGuard.sanitize("register_ruling_request", {}, ledger), /no public allowlist/);
+});
+
 test("each argument must have its public form", t => {
   const desk = guardedDesk(t);
   const wrong = { originPort: "Cat Lai", destinationPort: "nlrtm", mode: "SEA", cargoClass: "secret", grossKg: "19890", volumeM3: 9000, equipment: "45HC", hsCodes: ["03061"] };

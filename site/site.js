@@ -5,6 +5,8 @@
 // Same URL as index.html loads, so it is the same App.page.
 import { App } from "./app.js";
 import { InjectionGuard } from "./injection-guard.js";
+import { parseExternalAgent } from "./runtime/kernel.js";
+import { releaseRemoteBudget, requiresThirdPartyApproval } from "./runtime/runner.js";
 
 /**
  * Boots the browser runtime in the page's assistant section.
@@ -61,6 +63,7 @@ export class AssistantMount {
       booted.engine.onConsent = AssistantMount.consent;
       // A partner agent's answer is screened before this site's agent reads it.
       InjectionGuard.guardEngine(booted.engine);
+      AssistantMount.requirePartnerConsent(booted.engine);
       const needsKey = AssistantMount.needsKey(booted.engine);
       status.textContent = needsKey
         ? "Assistant needs your AI provider key. Add it in AI model settings below."
@@ -141,6 +144,32 @@ export class AssistantMount {
     }
     AssistantMount.keepFocusInChat();
     return confirmed;
+  }
+
+  // On GitHub Pages, BeaconGrid shares PortDesk's origin. The runtime prompts only
+  // across origins. Defer same-origin resolution until invoke supplies the request
+  // for the card, so even a manifest fetch waits for approval.
+  static requirePartnerConsent(engine) {
+    const resolve = engine.resolveRemote.bind(engine);
+    engine.resolveRemote = async (ref, chain, parentSpan, manifest, base = engine.top.base) => {
+      const load = () => resolve(ref, chain, parentSpan, manifest, base);
+      if (base !== engine.top.base || requiresThirdPartyApproval(ref, base)) return load();
+      const peerLabel = engine.top.network.linkLabels[ref];
+      const peerOrigin = new URL(ref, base).host;
+      return {
+        async invoke(request, options) {
+          const info = { kind: "network", peerLabel, peerOrigin, requestText: request.user_message.text };
+          const decision = await engine.requestConsent(info, options.composition);
+          if (decision !== "allow") {
+            const { origin, agentName } = parseExternalAgent(ref, base);
+            releaseRemoteBudget(options.composition, `${origin}::${agentName}`);
+            engine.trace.note("consent", { parent: parentSpan, peerOrigin, decision: "declined" });
+            return { result: `The user declined to contact ${peerLabel}. Proceed without it.`, slyData: {} };
+          }
+          return (await load()).invoke(request, options);
+        },
+      };
+    };
   }
 
   /**

@@ -33,11 +33,13 @@
         "version": 1
     },
 
-    # The name the consent card shows for the partner network, keyed by the exact URL in
-    # the front agent's "tools". This URL works only on this machine: scripts/build-pages.mjs
-    # puts the hosted HarborQuote URL here, in "tools" and in allowed_peers.
+    # Consent cards use the exact network URLs in the front agent's tools.
+    # scripts/build-pages.mjs switches only HarborQuote from local to hosted.
     "link_labels": {
-        "http://localhost:8081/harborquote": "HarborQuote Freight Desk"
+        "http://localhost:8081/harborquote": "HarborQuote Freight Desk",
+        "https://keyrook-labs.github.io/beacongrid/beacongrid": "BeaconGrid Trust Registry",
+        "https://mnbvcxzz1375.github.io/clearremit-desk/clearremit_desk": "ClearRemit Desk",
+        "https://tariffbeacon-rules-peer.pinnaclefi-app.workers.dev/tariff_beacon": "TariffBeacon Rules Authority"
     },
 
     "commondefs": {
@@ -101,13 +103,14 @@ You are the assistant on the {site_name} website, an export clearance desk. You 
 {grounding_rules}
 How to work:
 - For freight, ask harborquote with the harborquoteRequest text from the state. Then attach its quoteToken to the filing, copied exactly.
+- Ask beacongrid_beacongrid for peer trust scores and publisher attestations, clearremit_desk_clearremit_desk for mid-market FX rates and remittance spreads, and tariff_beacon for statutory HS schedules and FTA origin rules.
 - To seal, ask customs_sealing_officer at once with the declarant's full name and, only if the visitor accepted a margin warning, say so. Pass on its filing ID or its reason.
 - Documents on file and private ledger values are set by the visitor on the page only.
 {partner_rules}
 {cruse_rules}
 """,
             # Private context the visitor sees in a "Private to you" note. No model sees it,
-            # and with no to_downstream rule it never goes to HarborQuote.
+            # and with no to_downstream rule it never goes to any partner.
             "allow": {
                 "to_upstream": {
                     "sly_data": ["private_margin_check", "private_seal_ledger"]
@@ -119,7 +122,10 @@ How to work:
                 "website_add_or_update_cargo",
                 "website_preview_clearance_filing",
                 "customs_sealing_officer",
-                "http://localhost:8081/harborquote"
+                "http://localhost:8081/harborquote",
+                "https://keyrook-labs.github.io/beacongrid/beacongrid",
+                "https://mnbvcxzz1375.github.io/clearremit-desk/clearremit_desk",
+                "https://tariffbeacon-rules-peer.pinnaclefi-app.workers.dev/tariff_beacon"
             ]
         },
         {

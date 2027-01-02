@@ -27,12 +27,15 @@
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
-    "https://harborquote-peer.pages.dev"
+    "https://harborquote-peer.pages.dev",
+    "https://keyrook-labs.github.io",
+    "https://mnbvcxzz1375.github.io",
+    "https://tariffbeacon-rules-peer.pinnaclefi-app.workers.dev"
   ],
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Agents call only the partner sites in allowed_peers (HarborQuote), after the visitor agrees, plus page-local actions. The page's Cross-Origin Wire can also read BeaconGrid's public directory after its own consent card; that is page code, not an agent call."
+    "note": "With visitor consent, PortDesk may ask only HarborQuote for freight, BeaconGrid for trust checks, ClearRemit for FX spreads and TariffBeacon for HS and origin rules."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",

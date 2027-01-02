@@ -13,7 +13,7 @@
     "http://127.0.0.1:8080/",
     "http://localhost:8080/"
   ],
-  "issuedAt": "2027-01-01T03:07:39.859Z",
+  "issuedAt": "2027-01-02T02:08:26.212Z",
   "publicKeyJwk": {
     "crv": "P-256",
     "kty": "EC",
@@ -32,7 +32,7 @@
     },
     {
       "path": "agent-manifest.json",
-      "sha256": "7293350e9bfe5e357d062cd46232dbf821dd82e03052cad30dac83c1f451e709"
+      "sha256": "be68bf17756dca975bbe404dffbad2280dd8c768ba291bf2dfe28422b3827e98"
     },
     {
       "path": "agent-mcp.json",
@@ -68,11 +68,11 @@
     },
     {
       "path": "portdesk.hocon",
-      "sha256": "b8e17652c33b42d13cc782c94b85e88f73cfc82a0017729c3c75927648534f9b"
+      "sha256": "1237b774bb44b2b106375b42b5da8e9c1cf5da7e171e715e0da736e57dce4722"
     },
     {
       "path": "portdesk.network.json",
-      "sha256": "bbdb833c7533187683c141bd36e2dbe1735653b2fbaae58760a47ae09511394b"
+      "sha256": "bcf1af659cfdbc018520bf75c3b747c63bc796c2c4d117267ea677107f5a1680"
     },
     {
       "path": "seal-tamper.js",
@@ -84,8 +84,8 @@
     },
     {
       "path": "site-actions.js",
-      "sha256": "fff7fcf4b553d18155144364e2855898df2f00b8eae108eae9ad8ea457d5e239"
+      "sha256": "f97c8d42446794ac53019f2edae6b9f62a5fcdf7772473a317ab8521afee1fbd"
     }
   ],
-  "signature": "xK4XkD63G1gKIzvMDdPeEplq1eA5kRzFFtegbDYWXNRWbkgkqXGMRDpb1rXK3ufFVEpGYp2wpuDF22wyMYdikg"
+  "signature": "DWtSPnt9bIOmZF63EehRnYNSD0M5gpSk08ABn_-uoLwUAoEegq09VZK2GuGys_G78_AfP7cKaiS6A9nfJeKgGA"
 }

@@ -13,13 +13,13 @@
 // The build rewrites the partner URL in docs/portdesk.hocon, its link label, the "How to
 // work" tool name and allowed_peers, then rebuilds both networks with the official builder,
 // signs each folder's publisher attestation for the addresses it is served from, and audits
-// both folders. site/ and peer/ only get a new attestation.json when their files changed.
+// both folders. Rebuild the PortDesk source network before signing its files.
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseExternalAgent } from "../site/runtime/kernel.js";
 import { safeName } from "../site/runtime/runner.js";
-import { buildOne, syncAuditor } from "./build-networks.mjs";
+import { NETWORKS, buildOne, syncAuditor } from "./build-networks.mjs";
 import { PUBLISHED, SOURCE_SITES, readAttestation, signAndReport, signSources } from "./sign-attestations.mjs";
 import { Auditor } from "../tools/oaw-audit/auditor.mjs";
 import { DirSource } from "../tools/oaw-audit/cli.mjs";
@@ -40,6 +40,8 @@ const toolName = safeName(parseExternalAgent(partner, partnerUrl.origin).agentNa
 
 const skip = source => !/(^|\/)\.DS_Store$/.test(source);
 await syncAuditor();
+const source = buildOne(BUILDER, NETWORKS.find(network => network.hocon === "site/portdesk.hocon"));
+if (!source.ok) throw new Error(source.output);
 await signSources(portdeskOnly ? SOURCE_SITES.filter(site => site.network === "portdesk") : SOURCE_SITES);
 // The last build's attestations: kept as they are if this build writes the same files.
 const lastPortDesk = await readAttestation(DOCS);
@@ -65,11 +67,13 @@ await writeFile(path.join(DOCS, ".nojekyll"), "");
 const hoconFile = path.join(DOCS, "portdesk.hocon");
 let hocon = await readFile(hoconFile, "utf8");
 hocon = hocon.split(LOCAL_PARTNER).join(partner).replace("- For freight, ask harborquote ", `- For freight, ask ${toolName} `);
-hocon = hocon.replace(/# the front agent's "tools"\. This URL works only on this machine:[^\n]*\n[^\n]*\n/, `# the front agent's "tools". Written by scripts/build-pages.mjs for the hosted site.\n`);
 await writeFile(hoconFile, hocon);
 const manifestFile = path.join(DOCS, "agent-manifest.json");
 const manifest = JSON.parse(await readFile(manifestFile, "utf8"));
-manifest.allowed_peers = [partnerUrl.origin];
+const localOrigin = new URL(LOCAL_PARTNER).origin;
+manifest.allowed_peers = [...new Set(manifest.allowed_peers.map(origin =>
+  origin === localOrigin ? partnerUrl.origin : origin
+))];
 await writeFile(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
 const indexFile = path.join(DOCS, "index.html");
 const partnerFolder = partner.slice(0, partner.lastIndexOf("/") + 1);
@@ -104,6 +108,6 @@ for (const folder of [DOCS, path.join(DOCS, "peer")]) {
   console.log(`oaw-audit ${path.relative(ROOT, folder)}: ${report.summary.status} ${report.summary.score}/100`);
   failed = failed || report.summary.status !== "PASS";
 }
-console.log(`\nPortDesk partner: ${partner} (tool ${toolName}, allowed origin ${partnerUrl.origin})`);
+console.log(`\nPortDesk allows ${manifest.allowed_peers.length} partner origins. HarborQuote: ${partner} (tool ${toolName})`);
 console.log(`Publish docs/ with GitHub Pages ("Deploy from a branch", folder /docs). HarborQuote is at docs/peer/ and can also be deployed alone from peer/.`);
 process.exitCode = failed ? 1 : 0;

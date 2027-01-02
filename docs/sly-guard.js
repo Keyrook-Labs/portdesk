@@ -14,6 +14,8 @@ import { ActionBridgeClient } from "./runtime/action-transport.js";
 const GUARDED = Symbol.for("portdesk.sly-guard");
 const SHIPMENT = Object.freeze(["originPort", "destinationPort", "mode", "cargoClass", "grossKg", "volumeM3", "equipment"]);
 const portCode = value => typeof value === "string" && /^[A-Z]{3}(?:[A-Z]{2})?$/.test(value);
+const currencyCode = value => typeof value === "string" && /^[A-Z]{3}$/.test(value);
+const positiveAmount = value => Number.isFinite(value) && value > 0;
 const oneOf = (...allowed) => value => allowed.includes(value);
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -43,9 +45,17 @@ export class SlyGuard {
     // BeaconGrid's two public directory reads (beacon.js).
     search_agent_directory: Object.freeze(["query", "limit"]),
     get_registry_state: Object.freeze([]),
+    // ClearRemit needs only the currency pair and public quote figures.
+    get_desk_state: Object.freeze([]),
+    get_midmarket_rate: Object.freeze(["from", "to"]),
+    audit_transfer_quote: Object.freeze(["from", "to", "sendAmount", "receiveAmount", "statedFee"]),
+    // TariffBeacon shares schedule and origin lookups. No ruling requests.
+    get_schedule_state: Object.freeze([]),
+    lookup_hs_schedule: Object.freeze(["hs6", "importMarket"]),
+    check_fta_rule: Object.freeze(["hs6", "corridorId"]),
   });
 
-  // The public form of each argument, after HarborQuote's and BeaconGrid's input schemas.
+  // The public form of each argument, based on the partners' bridge input schemas.
   static FORMATS = Object.freeze({
     originPort: portCode,
     destinationPort: portCode,
@@ -58,6 +68,14 @@ export class SlyGuard {
     hsCodes: value => Array.isArray(value) && value.length <= 12 && value.every(code => typeof code === "string" && /^\d{4}\.?\d{2}$/.test(code)),
     query: value => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9 .-]{0,59}$/.test(value),
     limit: value => Number.isInteger(value) && value >= 1 && value <= 25,
+    from: currencyCode,
+    to: currencyCode,
+    sendAmount: positiveAmount,
+    receiveAmount: positiveAmount,
+    statedFee: value => Number.isFinite(value) && value >= 0,
+    hs6: value => typeof value === "string" && /^\d{4}\.\d{2}$/.test(value),
+    importMarket: oneOf("US", "EU", "GB"),
+    corridorId: oneOf("MX-US-USMCA", "GB-EU-TCA", "JP-GB-CPTPP", "QA-EU-MFN"),
   });
 
   // These arguments hold weights, volumes, HS codes and result counts, never money, so an

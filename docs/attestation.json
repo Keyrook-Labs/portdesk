@@ -11,7 +11,7 @@
   "sites": [
     "https://keyrook-labs.github.io/portdesk/"
   ],
-  "issuedAt": "2027-01-01T03:07:40.298Z",
+  "issuedAt": "2027-01-02T02:08:26.969Z",
   "publicKeyJwk": {
     "crv": "P-256",
     "kty": "EC",
@@ -30,7 +30,7 @@
     },
     {
       "path": "agent-manifest.json",
-      "sha256": "641f05b627e04cdae65b6bd8b14efbd393cb7bb7c50990c13f95d94a45d9de77"
+      "sha256": "800c68445c2046cd41adcdec4edb88ddf23a1b53786295515407640d855c99b8"
     },
     {
       "path": "agent-mcp.json",
@@ -66,11 +66,11 @@
     },
     {
       "path": "portdesk.hocon",
-      "sha256": "4875e614381940e1ccb13e335148209a3f7ba03f0f97462f8fbd6a5585f51264"
+      "sha256": "b196e85c238ed5b9f884a1b121e74bd96ae8da41a12e82b45449bd1aa9bb84d9"
     },
     {
       "path": "portdesk.network.json",
-      "sha256": "f8347aab15bff91896277a21f8e2acf515214e4e16457005dfb42d91ff1a3123"
+      "sha256": "5660b823c70be6d9a534e2ec582c52f7de877eb16a15734396e2a4228f864751"
     },
     {
       "path": "seal-tamper.js",
@@ -82,8 +82,8 @@
     },
     {
       "path": "site-actions.js",
-      "sha256": "fff7fcf4b553d18155144364e2855898df2f00b8eae108eae9ad8ea457d5e239"
+      "sha256": "f97c8d42446794ac53019f2edae6b9f62a5fcdf7772473a317ab8521afee1fbd"
     }
   ],
-  "signature": "g-JoErb-Ap_bBBVGam-DmKhyW4oM5uo7_Y0qmIXOtQXQHW_aA5eY5-k6dZYEX6dynLd-Xmq47e1R4hpVje9Oig"
+  "signature": "UtiWEmv51Uy74a391sve6JgXJedrSKA1vqKFU-89FMS-964E7kleqH-ideXqs9BiJBAK-2QzrU0J5_v_e1r0sw"
 }

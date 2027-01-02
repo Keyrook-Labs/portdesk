@@ -25,7 +25,7 @@ class SiteActions {
   static readStateAction() {
     return {
       name: "get_export_state",
-      description: "Read the draft filing: today's date, version, destination, Incoterm, cargo lines, shipment weight and volume, the attached freight quote, the documents checklist, the seal, the catalog of SKUs, the HarborQuote request text and page link, the destination-currency settlement with its exchange rate and source (live ECB or reference fallback), the FOB/CIF/DDP comparison once a quote is attached, the trade-agreement saving against MFN, the compliance review status (submitted, held or approved), and what PortDesk cannot do. Private costs, margin and tax ID are never included. Call it before answering about the filing, and again in each turn that needs it: the visitor also uses the page.",
+      description: "Read the draft filing: today's date, version, destination, Incoterm, cargo lines, shipment weight and volume, the attached freight quote, the documents checklist, the seal, the catalog of SKUs, the HarborQuote request text and partnerLinks for all four sites, the destination-currency settlement with its exchange rate and source (live ECB or reference fallback), the FOB/CIF/DDP comparison once a quote is attached, the trade-agreement saving against MFN, the compliance review status (submitted, held or approved), and what PortDesk cannot do. Private costs, margin and tax ID are never included. Call it before answering about the filing, and again in each turn that needs it: the visitor also uses the page.",
       effect: "read",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       execute: () => App.page.getExportState(),

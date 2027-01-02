@@ -114,7 +114,10 @@ export class AuditorPanel {
         versus("compare-fs", "https://fieldsense-mesh-hub.pages.dev/", "FieldSense", "PR #500"),
         versus("compare-cp", "https://clearport-customs-desk.pinnaclefi-app.workers.dev/", "ClearPort", "PR #501"),
         versus("compare-tb", "https://tariffbridge-desk.vercel.app/", "TariffBridge", "PR #502"),
-        versus("compare-ld", "https://ccfuture-lhy.github.io/landed-desk/", "LandedDesk", "PR #514")));
+        h("span", { class: "audit-chips" },
+          versus("compare-ld", "https://ccfuture-lhy.github.io/landed-desk/", "LandedDesk", "PR #514"),
+          versus("compare-cr", "https://mnbvcxzz1375.github.io/clearremit-desk/", "ClearRemit", "FX spreads"),
+          versus("compare-sri", "https://fineprint-desk.pages.dev/", "Agent SRI", "fineprint-desk.pages.dev"))));
     const meshButton = h("button", { id: "audit-mesh-btn", type: "button", class: "button-outline small", onclick: async () => {
       const currentUrl = auditTarget(input.value);
       const ticket = ++AuditorPanel.runs;

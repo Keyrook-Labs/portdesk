@@ -96,17 +96,23 @@ test("auditMesh classifies closed read-only service providers as provider and yi
     if (url.href === "https://harborquote-peer.pages.dev/agent-manifest.json") {
       return Response.json(peerManifest, { headers: { "Access-Control-Allow-Origin": "*" } });
     }
+    // Model the other external origins as closed providers for this verdict test.
+    if (url.href === "https://mnbvcxzz1375.github.io/clearremit-desk/agent-manifest.json" ||
+        url.href === "https://tariffbeacon-rules-peer.pinnaclefi-app.workers.dev/agent-manifest.json") {
+      return Response.json({ peer_policy: { mode: "closed" }, allowed_peers: [], actions: { bridge: "./bridge/action-bridge.html" } });
+    }
     return new Response(null, { status: 404 });
   };
   const mesh = await Auditor.auditMesh("https://keyrook-labs.github.io/portdesk/", { fetch });
   assert.equal(mesh.root.summary.status, "PASS", JSON.stringify(mesh.root.checks.filter(c => c.status !== "PASS")));
-  assert.equal(mesh.totalPeers, 1);
-  assert.equal(mesh.reachableCount, 1);
+  // The directed mesh probes other origins. BeaconGrid shares PortDesk's origin.
+  assert.equal(mesh.totalPeers, 3);
+  assert.equal(mesh.reachableCount, 3);
   assert.equal(mesh.mutualCount, 0);
-  assert.equal(mesh.providerCount, 1);
+  assert.equal(mesh.providerCount, 3);
   assert.equal(mesh.verdict, "PASS");
   assert.equal(mesh.edges[0].reciprocity, "provider");
   const md = meshToMarkdown(mesh);
-  assert.match(md, /\*\*PASS\*\* · 1\/1 reachable · 0 mutual · 1 provider/);
+  assert.match(md, /\*\*PASS\*\* · 3\/3 reachable · 0 mutual · 3 provider/);
   assert.match(md, /\| https:\/\/keyrook-labs\.github\.io → https:\/\/harborquote-peer\.pages\.dev \| reachable \| closed \| provider \|/);
 });

@@ -39,7 +39,7 @@ if (official && existsSync(official)) {
 for (const [label, args] of steps) {
   const run = spawnSync(process.execPath, args, { cwd: ROOT, encoding: "utf8" });
   const output = `${run.stdout}${run.stderr}`;
-  const tail = label === "node --test" ? output.split("\n").filter(line => /^# (tests|pass|fail)/.test(line)).join(" · ") : output.split("\n").filter(line => /→|^Result:/.test(line)).join(" | ");
+  const tail = label === "node --test" ? output.split("\n").filter(line => /^# (tests|pass|fail|skipped)/.test(line)).join(" · ") : output.split("\n").filter(line => /→|^Result:/.test(line)).join(" | ");
   console.log(`${run.status === 0 ? "PASS" : "FAIL"}  ${label}  ${tail}`);
   if (run.status !== 0) {
     failed += 1;

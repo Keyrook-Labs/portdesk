@@ -278,6 +278,7 @@ export class ClearanceDesk {
     const quote = this.filing.freightQuote;
     const route = CustomsData.route(this.filing.destination, quote?.mode);
     const request = this.freightRequest(quote?.mode === "FCL" ? "OCEAN" : quote?.mode);
+    const harborquotePage = this.partnerPage();
     return {
       today: today.iso,
       todayLabel: today.label,
@@ -300,6 +301,12 @@ export class ClearanceDesk {
       shipment: profile.ok ? { grossKg: profile.grossKg, volumeM3: profile.volumeM3, cargoClass: profile.cargoClass, cubeEstimate: CustomsEngine.cubePlan(profile) } : { problem: profile.reason },
       freightQuote: quote ? this.publicQuote(quote) : null,
       harborquoteRequest: request.ok ? request.requestText : null,
+      partnerLinks: {
+        "HarborQuote Freight Desk": harborquotePage,
+        "BeaconGrid Trust Registry": "https://keyrook-labs.github.io/beacongrid/",
+        "ClearRemit Desk": "https://mnbvcxzz1375.github.io/clearremit-desk/",
+        "TariffBeacon Rules Authority": "https://tariffbeacon-rules-peer.pinnaclefi-app.workers.dev/",
+      },
       fx: this.fxState(),
       incotermComparison: quote ? CustomsEngine.incotermMatrix(this.filing).map(({ incoterm, active, exporterPays, buyerPays, landedCost }) => ({ incoterm, active, exporterPays, buyerPays, landedCost })) : null,
       ftaSavings: (({ agreement, claimed, dutySavings, vatSavings, mfnRates, text }) => ({ agreement, claimed, dutySavings: dutySavings || null, vatSavings: vatSavings || null, mfnRates, text }))(CustomsEngine.ftaSavings(this.filing)),
@@ -311,7 +318,7 @@ export class ClearanceDesk {
       pageFacts: {
         documentsRule: "Only a person can mark a document as on file, with the checkboxes on the page.",
         approvalRule: "Only a person can submit a filing for compliance approval, countersign it or hold it, with the buttons on the page.",
-        harborquotePage: this.partnerPage(),
+        harborquotePage,
         cannotDo: "PortDesk cannot submit to a customs authority, pay duties, book freight, issue certificates of origin or phytosanitary certificates, or change a sealed filing.",
       },
     };

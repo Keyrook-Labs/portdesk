@@ -67,7 +67,7 @@ test("C15 reports malformed, insecure and repeated partner declarations in both 
 });
 
 test("C15 passes on PortDesk and HarborQuote with a single integrity summary", async () => {
-  for (const [folder, originCount] of [["site", 1], ["peer", 0]]) {
+  for (const [folder, originCount] of [["site", 4], ["peer", 0]]) {
     const result = c15(await Auditor.audit(new DirSource(path.join(ROOT, folder))));
     assert.equal(result.status, "PASS", folder);
     assert.equal(result.findings.length, 1);
