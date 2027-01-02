@@ -148,7 +148,7 @@ export class AuditorPanel {
     } }, "Verify Partner Mesh");
     dialog.replaceChildren(h("div", { class: "drawer-inner" },
       h("header", { class: "drawer-head" },
-        h("div", {}, h("p", { class: "form-no" }, "oaw-audit 2.6 · C01–C17"), h("h2", { id: "auditor-heading" }, "Spec Auditor")),
+        h("div", {}, h("p", { class: "form-no" }, "oaw-audit 2.7 · C01–C17"), h("h2", { id: "auditor-heading" }, "Spec Auditor")),
         h("button", { type: "button", class: "button-outline small", onclick: () => dialog.close() }, "Close")),
       h("div", { class: "auditor-pills" },
         ...["MVP 0.3", "Injection", "Mesh Reachability", "ECDSA P-256", "BYOK Direct"].map(tag => h("span", { class: "auditor-pill" }, tag))),

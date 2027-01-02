@@ -1,5 +1,5 @@
 // Live Freight Peer Compatibility Tester for PortDesk's Open Freight Peer Protocol.
-// Evaluates any live Open Agentic Website directly in the browser using oaw-audit 2.6.
+// Evaluates any live Open Agentic Website directly in the browser using oaw-audit 2.7.
 import { Auditor, UrlSource } from "./vendor/oaw-audit/auditor.mjs";
 
 export const REQUIRED_FREIGHT_ACTIONS = Object.freeze(["get_carrier_lanes", "quote_freight_shipment"]);
