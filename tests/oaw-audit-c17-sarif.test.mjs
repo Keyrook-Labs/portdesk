@@ -1,4 +1,4 @@
-// oaw-audit v2.6.0: C17 BYOK client-direct key hygiene, SARIF 2.1.0 CI output, and Partner Mesh SVG.
+// oaw-audit v2.7.0: C17 BYOK client-direct key hygiene, SARIF 2.1.0 CI output, A2A/NANDA discovery, and Partner Mesh SVG.
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
@@ -24,7 +24,7 @@ function memSource(files, base = null) {
 test("C17 passes on clean PortDesk and HarborQuote bundles", async () => {
   for (const folder of ["site", "peer"]) {
     const report = await Auditor.audit(new DirSource(path.join(ROOT, folder)));
-    assert.equal(report.version, "2.6.0");
+    assert.equal(report.version, "2.7.0");
     assert.equal(c17(report).status, "PASS", findingsText(c17(report)));
     assert.match(findingsText(c17(report)), /Client-direct BYOK router/);
   }
@@ -78,7 +78,7 @@ test("toSarif and CLI --sarif produce valid OASIS SARIF 2.1.0 with all 17 rules 
   const cleanSarif = JSON.parse(toSarif(cleanReport));
   assert.equal(cleanSarif.version, "2.1.0");
   assert.equal(cleanSarif.runs[0].tool.driver.name, "oaw-audit");
-  assert.equal(cleanSarif.runs[0].tool.driver.version, "2.6.0");
+  assert.equal(cleanSarif.runs[0].tool.driver.version, "2.7.0");
   assert.equal(cleanSarif.runs[0].tool.driver.rules.length, 17);
   assert.equal(cleanSarif.runs[0].results.length, 0);
   assert.equal(cleanSarif.runs[0].properties.score, 100);
@@ -183,4 +183,33 @@ export const registerActions = BridgeActions.registerActions;`;
   const c06Fail = rFail.checks.find((c) => c.id === "C06");
   assert.equal(c06Fail.status, "FAIL", findingsText(c06Fail));
   assert.match(findingsText(c06Fail), /mutate_order: write action is shared with every site/);
+});
+
+test("C03 verifies live A2A AgentCard and NANDA AgentFacts and warns on broken declared manifest.nanda links", async () => {
+  for (const folder of ["site", "peer"]) {
+    const report = await Auditor.audit(new DirSource(path.join(ROOT, folder)));
+    const c03 = report.checks.find((c) => c.id === "C03");
+    assert.equal(c03.status, "PASS", findingsText(c03));
+    assert.match(findingsText(c03), /pass: \.well-known\/agent-card\.json is valid A2A AgentCard JSON/);
+    assert.match(findingsText(c03), /pass: \.well-known\/agentfacts\.json is valid NANDA AgentFacts JSON/);
+  }
+  const linking = { protocol: "nsdeploy-link/v1", exports: [], imports: [] };
+  const mcp = { protocol: "nsdeploy-agent-mcp/v1", network: "demo", front_man: "front", available: false };
+  const brokenNanda = {
+    brand: "Broken NANDA",
+    linking,
+    agent_mcp: mcp,
+    nanda: { agent_card: "./.well-known/agent-card.json", agent_facts: "./.well-known/agentfacts.json" },
+    networks: [{ name: "demo", front_man: "front", hocon: "./demo.network.json" }],
+  };
+  const rBroken = await Auditor.audit(memSource({
+    "agent-manifest.json": JSON.stringify(brokenNanda),
+    ".well-known/nsdeploy.json": JSON.stringify(linking),
+    ".well-known/nsdeploy-agent.json": JSON.stringify(mcp),
+    "agent-mcp.json": JSON.stringify(mcp),
+  }));
+  const c03Broken = rBroken.checks.find((c) => c.id === "C03");
+  assert.equal(c03Broken.status, "WARN", findingsText(c03Broken));
+  assert.match(findingsText(c03Broken), /warn: \.well-known\/agent-card\.json declared in manifest\.nanda is missing \(404\)/);
+  assert.match(findingsText(c03Broken), /warn: \.well-known\/agentfacts\.json declared in manifest\.nanda is missing \(404\)/);
 });

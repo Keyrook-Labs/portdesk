@@ -1,0 +1,42 @@
+{
+  "schema": "nanda/agentfacts/v1",
+  "id": "oaw:harborquote-peer.pages.dev",
+  "agent_name": "harborquote_desk",
+  "label": "HarborQuote Freight Desk",
+  "description": "Callable cross-origin Open Agentic Website offering read-only ocean and air freight quotes, congestion advisories, and Incoterms comparisons via its public action bridge.",
+  "version": "1.0.0",
+  "provider": {
+    "name": "Keyrook Labs",
+    "url": "https://github.com/Keyrook-Labs/portdesk"
+  },
+  "endpoints": {
+    "static": "https://harborquote-peer.pages.dev/",
+    "manifest": "./agent-manifest.json",
+    "network": "./harborquote.network.json",
+    "agent_card": "./.well-known/agent-card.json",
+    "nsdeploy": "./.well-known/nsdeploy.json",
+    "action_bridge": "./bridge/action-bridge.html"
+  },
+  "capabilities": {
+    "modalities": ["text", "json"],
+    "authentication": {
+      "type": "byok-client-direct",
+      "router": "https://api.otari.ai/api/v1"
+    },
+    "protocols": ["oaw-mvp-0.3", "nsdeploy-link/v1", "a2a/0.3.0"],
+    "peer_policy": "closed",
+    "bridge_caller_origins": ["*"]
+  },
+  "trust": {
+    "attestation": "./attestation.json",
+    "attestation_alg": "ES256",
+    "shared_actions_effect": "read-only"
+  },
+  "skills": [
+    "get_carrier_lanes",
+    "quote_freight_shipment",
+    "check_port_congestion",
+    "quote_voyage",
+    "compare_incoterms"
+  ]
+}

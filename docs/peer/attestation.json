@@ -13,7 +13,7 @@
     "https://harborquote-peer.pages.dev/",
     "https://keyrook-labs.github.io/portdesk/peer/"
   ],
-  "issuedAt": "2026-12-28T17:08:58.098Z",
+  "issuedAt": "2027-01-02T04:42:45.017Z",
   "publicKeyJwk": {
     "crv": "P-256",
     "kty": "EC",
@@ -22,6 +22,14 @@
   },
   "keyFingerprint": "sha256:0bca4ad047fe15959cc2d84d6eb8b2e484677b3719ac298bfc86200dc54fcdae",
   "subjects": [
+    {
+      "path": ".well-known/agent-card.json",
+      "sha256": "ad66aa88bc60e43f9963069c743f1f5dce43495c5d9b44d3a510ee6a2438c66a"
+    },
+    {
+      "path": ".well-known/agentfacts.json",
+      "sha256": "7d245d6464c90391c56888ffda12f5a609833a2d1d7e3bcbe1e8514d6d5ac379"
+    },
     {
       "path": ".well-known/nsdeploy-agent.json",
       "sha256": "0441cd8b188b580545c1be9f968852ab51ebad1cfa16c85ab2e799ca9bc01733"
@@ -32,7 +40,7 @@
     },
     {
       "path": "agent-manifest.json",
-      "sha256": "c1fab5d60bfb75580065be9e3453ca9aa5c29c328db77afc432bba0127be0e71"
+      "sha256": "7e976486c84c9cafda84c8b35b77d46ac3d0a3919fba611a63d338bd5d6d193b"
     },
     {
       "path": "agent-mcp.json",
@@ -79,5 +87,5 @@
       "sha256": "4624e5beda739c7473d332161663582940d33435001d076b12a7d3aae89e93f1"
     }
   ],
-  "signature": "it40NVTBAMZHltIbDPmh4rKELn6rlYG5Uqeho23wzNKxeeFSIA1W_XzdWUP8Pa95OVSvCYoy_Z3pmR9UUR50dw"
+  "signature": "bZjg4OOx4I2YFu_K8iypcv04YXdTiU7B4FOpQjgmHCGirzbEoZjNJli5FIy0cH1HVIdKjpwmLiw7RuFObbwVgw"
 }

@@ -13,7 +13,7 @@
     "http://127.0.0.1:8080/",
     "http://localhost:8080/"
   ],
-  "issuedAt": "2027-01-02T02:08:26.212Z",
+  "issuedAt": "2027-01-02T04:42:44.698Z",
   "publicKeyJwk": {
     "crv": "P-256",
     "kty": "EC",
@@ -22,6 +22,14 @@
   },
   "keyFingerprint": "sha256:e074c4c4db01e103e52eeddf556cd3810b5759797dc773b70578abb5ccdab945",
   "subjects": [
+    {
+      "path": ".well-known/agent-card.json",
+      "sha256": "19f71b0c2c8fa810e3f9c27383f54129adab3597361d2f1513d4b9803b375bdf"
+    },
+    {
+      "path": ".well-known/agentfacts.json",
+      "sha256": "e3573c8d01a472151828d44fc6274321f0fd1973a019cd4bd9b7535d1f2f3ba8"
+    },
     {
       "path": ".well-known/nsdeploy-agent.json",
       "sha256": "02f589d9d902111ab4ee38879358b437459482bccfd429ca7c2ce11965e258f3"
@@ -32,7 +40,7 @@
     },
     {
       "path": "agent-manifest.json",
-      "sha256": "be68bf17756dca975bbe404dffbad2280dd8c768ba291bf2dfe28422b3827e98"
+      "sha256": "fc53136c38132fa5c3807ac961b2478b244022910de383c91ff3933800579d1a"
     },
     {
       "path": "agent-mcp.json",
@@ -87,5 +95,5 @@
       "sha256": "f97c8d42446794ac53019f2edae6b9f62a5fcdf7772473a317ab8521afee1fbd"
     }
   ],
-  "signature": "DWtSPnt9bIOmZF63EehRnYNSD0M5gpSk08ABn_-uoLwUAoEegq09VZK2GuGys_G78_AfP7cKaiS6A9nfJeKgGA"
+  "signature": "YmdLTDXGr7U76LtEe9l4NxJvUv1-oXqsWakYh-igp33bFcs8upzYwGqSRg9dVwoweGTVq8VaSonsQ8Xw4QYutw"
 }

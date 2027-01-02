@@ -1,0 +1,65 @@
+{
+  "protocolVersion": "0.3.0",
+  "name": "HarborQuote Freight Desk",
+  "description": "Callable cross-origin Open Agentic Website for ocean FCL and air freight lane discovery, port congestion checks, voyage quotes, and Incoterms comparisons with verifiable quote tokens.",
+  "url": "https://harborquote-peer.pages.dev/",
+  "version": "1.0.0",
+  "provider": {
+    "organization": "Keyrook Labs",
+    "url": "https://github.com/Keyrook-Labs/portdesk"
+  },
+  "documentationUrl": "https://github.com/Keyrook-Labs/portdesk",
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": false
+  },
+  "defaultInputModes": [
+    "text/plain",
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "text/plain",
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "get_carrier_lanes",
+      "name": "List Carrier Freight Lanes",
+      "description": "Inspect supported ocean and air freight corridors, transit times, and vessel schedules.",
+      "tags": ["freight", "lanes", "read-only"]
+    },
+    {
+      "id": "quote_freight_shipment",
+      "name": "Quote Freight Shipment",
+      "description": "Compute deterministic ocean or air freight charges, BAF/reefer surcharges, and a verifiable quote token.",
+      "tags": ["freight", "quote", "read-only"]
+    },
+    {
+      "id": "check_port_congestion",
+      "name": "Check Port Congestion",
+      "description": "Report berth wait times and recommended schedule buffer days at destination ports.",
+      "tags": ["ports", "congestion", "read-only"]
+    },
+    {
+      "id": "quote_voyage",
+      "name": "Quote Voyage Breakdown",
+      "description": "Return a line-item voyage quote for multi-leg ocean and air cargo.",
+      "tags": ["voyage", "quote", "read-only"]
+    },
+    {
+      "id": "compare_incoterms",
+      "name": "Compare Incoterms 2020",
+      "description": "Compare FOB, CIF, and DDP cost responsibility splits for a cargo corridor.",
+      "tags": ["incoterms", "trade", "read-only"]
+    }
+  ],
+  "oaw": {
+    "profile": "mvp-0.3",
+    "manifest": "./agent-manifest.json",
+    "network": "./harborquote.network.json",
+    "links": "./links.json",
+    "attestation": "./attestation.json",
+    "agentFacts": "./.well-known/agentfacts.json"
+  }
+}

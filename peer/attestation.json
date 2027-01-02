@@ -15,7 +15,7 @@
     "http://127.0.0.1:8081/",
     "https://harborquote-peer.pages.dev/"
   ],
-  "issuedAt": "2026-12-30T03:31:42.560Z",
+  "issuedAt": "2027-01-02T04:42:44.708Z",
   "publicKeyJwk": {
     "crv": "P-256",
     "kty": "EC",
@@ -24,6 +24,14 @@
   },
   "keyFingerprint": "sha256:0bca4ad047fe15959cc2d84d6eb8b2e484677b3719ac298bfc86200dc54fcdae",
   "subjects": [
+    {
+      "path": ".well-known/agent-card.json",
+      "sha256": "ad66aa88bc60e43f9963069c743f1f5dce43495c5d9b44d3a510ee6a2438c66a"
+    },
+    {
+      "path": ".well-known/agentfacts.json",
+      "sha256": "7d245d6464c90391c56888ffda12f5a609833a2d1d7e3bcbe1e8514d6d5ac379"
+    },
     {
       "path": ".well-known/nsdeploy-agent.json",
       "sha256": "0441cd8b188b580545c1be9f968852ab51ebad1cfa16c85ab2e799ca9bc01733"
@@ -34,7 +42,7 @@
     },
     {
       "path": "agent-manifest.json",
-      "sha256": "c1fab5d60bfb75580065be9e3453ca9aa5c29c328db77afc432bba0127be0e71"
+      "sha256": "7e976486c84c9cafda84c8b35b77d46ac3d0a3919fba611a63d338bd5d6d193b"
     },
     {
       "path": "agent-mcp.json",
@@ -81,5 +89,5 @@
       "sha256": "4624e5beda739c7473d332161663582940d33435001d076b12a7d3aae89e93f1"
     }
   ],
-  "signature": "s5J1k7oOoieDAThYwnd0wEoxPiNJgMNjuXBV90SSjL4mIWjCF7jt3rqeOm6ZD5Pg7kaL853SNNbxjj3P_mdixA"
+  "signature": "AeLBfx9Ri2mLXP2mqcEWeStzQ4shmodsHSNHcBIqF-dWH14V3yugkmpjBhiJZjwndPjuRjnzDW396qXg3j9xqQ"
 }

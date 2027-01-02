@@ -44,6 +44,12 @@
     "available": false,
     "reason": "This is a static bundle; a public MCP facade requires an application host."
   },
+  "nanda": {
+    "index": "https://nandaindex.org/",
+    "hosting_path": "static-oaw",
+    "agent_card": "./.well-known/agent-card.json",
+    "agent_facts": "./.well-known/agentfacts.json"
+  },
   "theme": {
     "primary": "#132238"
   },

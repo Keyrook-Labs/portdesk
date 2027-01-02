@@ -36,6 +36,7 @@ export const PUBLISHERS = {
 // not listed: oaw-audit check C04 compares it with the published runtime.
 const COMMON = [
   "agent-manifest.json", "links.json", "agent-mcp.json", ".well-known/nsdeploy.json", ".well-known/nsdeploy-agent.json",
+  ".well-known/agent-card.json", ".well-known/agentfacts.json",
   "site-actions.js", "bridge/agent-manifest.json", "bridge/bridge-actions.js", "digest.js",
 ];
 export const SUBJECTS = {

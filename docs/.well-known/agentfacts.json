@@ -1,0 +1,42 @@
+{
+  "schema": "nanda/agentfacts/v1",
+  "id": "oaw:keyrook-labs.github.io/portdesk",
+  "agent_name": "portdesk_desk",
+  "label": "PortDesk Clearance Assistant",
+  "description": "Open Agentic Website for export HS classification, preferential tariff math, consented cross-origin freight quoting, and ECDSA P-256 sealed pre-clearance filings.",
+  "version": "1.0.0",
+  "provider": {
+    "name": "Keyrook Labs",
+    "url": "https://github.com/Keyrook-Labs/portdesk"
+  },
+  "endpoints": {
+    "static": "https://keyrook-labs.github.io/portdesk/",
+    "manifest": "./agent-manifest.json",
+    "network": "./portdesk.network.json",
+    "agent_card": "./.well-known/agent-card.json",
+    "nsdeploy": "./.well-known/nsdeploy.json",
+    "action_bridge": "./bridge/action-bridge.html"
+  },
+  "capabilities": {
+    "modalities": ["text", "json"],
+    "authentication": {
+      "type": "byok-client-direct",
+      "router": "https://api.otari.ai/api/v1"
+    },
+    "protocols": ["oaw-mvp-0.3", "nsdeploy-link/v1", "a2a/0.3.0"],
+    "peer_policy": "closed",
+    "privacy_boundary": "sly_data-vault-isolated"
+  },
+  "trust": {
+    "attestation": "./attestation.json",
+    "attestation_alg": "ES256",
+    "irreversible_guard": "expectedVersion+expectedTotalPayableUsd+visitor-confirm"
+  },
+  "skills": [
+    "get_export_state",
+    "classify_and_calculate_duties",
+    "add_or_update_cargo",
+    "preview_clearance_filing",
+    "seal_customs_filing"
+  ]
+}

@@ -13,7 +13,7 @@
 // reasons.
 import { RUNTIME_FINGERPRINT } from "./runtime-fingerprint.mjs";
 
-export const AUDITOR_VERSION = "2.6.0";
+export const AUDITOR_VERSION = "2.7.0";
 export const AUDIT_CHECK_COUNT = 17;
 
 const LOCAL_TOOL = /^[A-Za-z0-9_.-]+$/;
@@ -410,6 +410,43 @@ export class Auditor {
       } else {
         f.push({ level: same(loaded.value, expected) ? "pass" : "fail", text: `${rel} ${same(loaded.value, expected) ? "matches" : "differs from"} the manifest's ${what}` });
       }
+    }
+    const nanda = object(m.nanda) ? m.nanda : null;
+    const relOf = (raw, fallback) => {
+      if (typeof raw !== "string" || !raw.trim()) return { rel: fallback, declared: false, unsafe: false };
+      if (/^[a-zA-Z][a-zA-Z0-9+.-]*:|^\/\//.test(raw.trim()) || raw.includes("..")) {
+        return { rel: raw.trim(), declared: true, unsafe: true };
+      }
+      return { rel: raw.trim().replace(/^\.\//, ""), declared: true, unsafe: false };
+    };
+    const cardSpec = relOf(nanda?.agent_card, ".well-known/agent-card.json");
+    const factsSpec = relOf(nanda?.agent_facts, ".well-known/agentfacts.json");
+    let interopFound = 0;
+    for (const [kind, spec, valid] of [
+      ["A2A AgentCard", cardSpec, v => object(v) && typeof v.name === "string" && Array.isArray(v.skills) && v.skills.length > 0],
+      ["NANDA AgentFacts", factsSpec, v => object(v) && typeof v.id === "string" && typeof v.agent_name === "string" && object(v.endpoints)],
+    ]) {
+      if (spec.unsafe) {
+        f.push({ level: "warn", text: `manifest.nanda ${kind} path (${spec.rel}) must be a relative same-site path` });
+        continue;
+      }
+      const loaded = await this.json(spec.rel);
+      if (loaded.missing) {
+        if (spec.declared) {
+          f.push({ level: "warn", text: `${spec.rel} declared in manifest.nanda is missing (404)` });
+        }
+      } else if (!loaded.value) {
+        f.push({ level: "warn", text: `${spec.rel} (${kind}) is not valid JSON` });
+      } else if (!valid(loaded.value)) {
+        f.push({ level: "warn", text: `${spec.rel} is missing required ${kind} fields` });
+      } else {
+        interopFound += 1;
+        const extra = kind === "A2A AgentCard" ? ` (${loaded.value.skills.length} skills)` : "";
+        f.push({ level: "pass", text: `${spec.rel} is valid ${kind} JSON${extra}` });
+      }
+    }
+    if (!interopFound && !cardSpec.declared && !factsSpec.declared) {
+      f.push({ level: "info", text: "Optional A2A (.well-known/agent-card.json) and NANDA (.well-known/agentfacts.json) interop files not published" });
     }
     this.record("C03", ".well-known discovery and agent-mcp.json parity", f);
   }

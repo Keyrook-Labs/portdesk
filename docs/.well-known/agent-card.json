@@ -1,0 +1,65 @@
+{
+  "protocolVersion": "0.3.0",
+  "name": "PortDesk Clearance Assistant",
+  "description": "Browser-side Open Agentic Website for Vietnam export pre-clearance: deterministic HS classification, EVFTA/CPTPP/UKVFTA duty & VAT math, consented cross-origin freight quotes from HarborQuote, sly_data vault isolation, and ECDSA P-256 sealed filings.",
+  "url": "https://keyrook-labs.github.io/portdesk/",
+  "version": "1.0.0",
+  "provider": {
+    "organization": "Keyrook Labs",
+    "url": "https://github.com/Keyrook-Labs/portdesk"
+  },
+  "documentationUrl": "https://github.com/Keyrook-Labs/portdesk",
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "stateTransitionHistory": true
+  },
+  "defaultInputModes": [
+    "text/plain",
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "text/plain",
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "get_export_state",
+      "name": "Inspect Export Filing State",
+      "description": "Read the current Cat Lai export draft, Incoterms, cargo lines, compliance checklist, and attached freight quote without exposing private sly_data.",
+      "tags": ["customs", "export", "read-only"]
+    },
+    {
+      "id": "classify_and_calculate_duties",
+      "name": "Classify HS Code & Compute Landed Duties",
+      "description": "Deterministically resolve HS codes, FTA preferential rates (EVFTA/CPTPP/UKVFTA), customs fees, and destination VAT.",
+      "tags": ["tariffs", "hs-code", "fta", "read-only"]
+    },
+    {
+      "id": "add_or_update_cargo",
+      "name": "Update Export Cargo Lines",
+      "description": "Add or update cargo SKUs, quantities, Incoterms, and destination corridor on the active filing draft.",
+      "tags": ["customs", "cargo", "write"]
+    },
+    {
+      "id": "preview_clearance_filing",
+      "name": "Preview Clearance Filing & Margin Guard",
+      "description": "Run pre-seal validation, compliance checks, and private sly_data margin floor verification before sealing.",
+      "tags": ["compliance", "sly_data", "preview"]
+    },
+    {
+      "id": "seal_customs_filing",
+      "name": "Seal Signed Pre-Clearance Filing",
+      "description": "Visitor-confirmed irreversible step producing an ECDSA P-256 tamper-evident clearance receipt bound to the exact draft version and payable total.",
+      "tags": ["ecdsa", "irreversible", "seal"]
+    }
+  ],
+  "oaw": {
+    "profile": "mvp-0.3",
+    "manifest": "./agent-manifest.json",
+    "network": "./portdesk.network.json",
+    "links": "./links.json",
+    "attestation": "./attestation.json",
+    "agentFacts": "./.well-known/agentfacts.json"
+  }
+}
